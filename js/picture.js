@@ -24,6 +24,10 @@
     all: ['すべて', '炭素は、生物と大気の間をめぐる', '大気', '生物 → 大気', 'cycle', '有機物と無機物に形を変えてめぐる'],
   };
   const choices = {
+    'earth-volcano': { viscosity: ['ねばりけ', ['weak', '弱い'], ['medium', '中くらい'], ['strong', '強い']],
+      rock: ['岩石', ['volcanic', '火山岩'], ['plutonic', '深成岩']] },
+    'earth-strata': { grain: ['粒', ['gravel', 'れき'], ['sand', '砂'], ['mud', '泥']],
+      view: ['見るもの', ['deposit', '積もる場所'], ['rock', '粒と岩石']] },
     'eco-pyramid': { event: ['出来事', ['herb', '草食動物がふえた'], ['carn', '肉食動物がへった']],
       stage: ['時間', ['s1', '段階 1'], ['s2', '2'], ['s3', '3'], ['s4', '4']] },
     'eco-carbon': { mode: ['はたらき', ['photosynthesis', '光合成'], ['respiration', '呼吸'], ['eat', '食べる'], ['decompose', '分解'], ['all', 'すべて']] },
@@ -66,7 +70,9 @@
     moss: ['コケ植物', 'ゼニゴケ・スギゴケ', '根・茎・葉の区別がない。胞子でふえる'],
   };
   function description(picture) {
-    const names = { 'life-1-c1.jpg': '染色したタマネギの根の先の細胞と分裂の5段階', 'life-2-c3.jpg': 'カエルの受精卵からおたまじゃくしまでの発生',
+    const names = { 'volcano-1-c2.jpg': 'ねばりけによる火山の形', 'volcano-2-c4.jpg': '火山岩と深成岩',
+      'strata-1-c3.jpg': 'れき・砂・泥の粒', 'strata-2-c1.jpg': 'れき岩・砂岩・泥岩',
+      'deposit-gravel.svg': '川から海へ運ばれる土砂と岸の近くのれき', 'deposit-sand.svg': '川から海へ運ばれる土砂と砂', 'deposit-mud.svg': '川から海へ運ばれる土砂と沖の泥', 'life-1-c1.jpg': '染色したタマネギの根の先の細胞と分裂の5段階', 'life-2-c3.jpg': 'カエルの受精卵からおたまじゃくしまでの発生',
       'life-2-c1.jpg': 'ゾウリムシの分裂、ヒドラの出芽、ジャガイモの栄養生殖', 'life-3-c1.jpg': 'エンドウの丸い種子としわの種子', 'punnett.svg': '親の生殖細胞と子の遺伝子の組を示す表',
       'plants-1-c2.jpg': 'アブラナの花をたてに切った図', 'plants-1-c1.jpg': 'アブラナの花を外側から分けてならべた図',
       'plants-2-c2.jpg': '雌花・雄花・まつかさのあるマツの枝', 'plants-2-r1.jpg': 'マツの雌花と雄花のりん片',
@@ -114,7 +120,7 @@
     const compact = layout?.compact === true;
     const o = scene.options, p = { kind: scene.kind, compact, images: [], pins: [], tags: [], rings: [], texts: [], below: [] };
     function image(file, box, crop = null) {
-      const unit = scene.kind.startsWith('eco-') ? 'eco3' : scene.kind.startsWith('life-') ? 'life3' : ['bio-flower', 'bio-plants', 'bio-animals'].includes(scene.kind) ? 'bio1' : 'bio2';
+      const unit = scene.kind.startsWith('earth-') ? 'earth1' : scene.kind.startsWith('eco-') ? 'eco3' : scene.kind.startsWith('life-') ? 'life3' : ['bio-flower', 'bio-plants', 'bio-animals'].includes(scene.kind) ? 'bio1' : 'bio2';
       const item = { key: 'panel:' + (p.images.length + 1), src: 'assets/images/' + unit + '/' + file, ...box, crop };
       p.images.push(item); return item;
     }
@@ -139,6 +145,52 @@
     }
     function organ(img, key, name, tx, ty, x, y, tone = 'ink') {
       tag(key, name, x, y, tone); pin(key, img, tx, ty);
+    }
+    if (scene.kind === 'earth-volcano') {
+      const rows = {
+        weak: ['傾斜がゆるやかな形', 'おだやかに溶岩が流れ出る', '黒っぽい', '玄武岩', '斑れい岩', 'マウナロア・キラウエア', [380, 180, 260, 130], 427, 213],
+        medium: ['円すいの形', '爆発と溶岩の流出をくり返す', '灰色', '安山岩', 'せん緑岩', '富士山・桜島', [160, 150, 230, 160], 213, 214],
+        strong: ['おわんをふせたような形', '激しく爆発する', '白っぽい', '流紋岩', '花こう岩', '雲仙普賢岳・昭和新山', [0, 170, 180, 140], 0, 213],
+      };
+      const [shape, eruption, color, volcanic, plutonic, examples, crop, x, width] = rows[o.viscosity];
+      const rockName = o.rock === 'volcanic' ? volcanic : plutonic;
+      result.measures = { ...o, shape, eruption, color, rockName };
+      image('volcano-1-c2.jpg', { x: 20, y: 84, width: 270, height: 180 }, { x: crop[0], y: crop[1], width: crop[2], height: crop[3] });
+      image('volcano-2-c4.jpg', { x: 320, y: 84, width: 260, height: 180 }, { x, y: o.rock === 'volcanic' ? 10 : 250, width, height: 190 });
+      text('title', 'マグマのねばりけ: ' + { weak: '弱い', medium: '中くらい', strong: '強い' }[o.viscosity], 20, 30, 'green');
+      text('heading:1', '火山の形', 155, 68, 'ink', 19, 'middle');
+      text('heading:2', '岩石', 450, 68, 'ink', 19, 'middle');
+      text('shape', shape, 20, 294);
+      text('rock', rockName + (o.rock === 'volcanic' ? '（火山岩）' : '（深成岩）'), 320, 294);
+      text('eruption', '噴火のようす: ' + eruption, 20, 340);
+      text('color', '岩石の色: ' + color, 20, 374);
+      text('cooling', o.rock === 'volcanic' ? '火山岩: 地表や地表近くで急に冷えた' : '深成岩: 地下深くでゆっくり冷えた', 20, 408);
+      text('examples', '火山の例: ' + examples, 20, 408);
+    }
+    if (scene.kind === 'earth-strata') {
+      const rows = { gravel: ['れき', '岸の近く', '2 mm 以上', 'れき岩', [0, 90, 213, 180], [10, 70, 200, 260]],
+        sand: ['砂', '岸から少しはなれた所', '約 0.06〜2 mm', '砂岩', [213, 90, 214, 180], [210, 70, 210, 260]],
+        mud: ['泥', '沖の遠く', '約 0.06 mm 以下', '泥岩', [427, 90, 213, 180], [420, 70, 220, 260]] };
+      const [name, place, size, rockName, grainCrop, rockCrop] = rows[o.grain];
+      result.measures = { ...o, place, size, rockName };
+      if (o.view === 'deposit') {
+        const img = image('deposit-' + o.grain + '.svg', L.full);
+        text('title', '粒が大きいものほど、岸の近くに積もる', 20, 30, 'green');
+        for (const [key, name, x, y] of [['river', '川（けずる・運ぶ）', 60, 128], ['sea', '海', 560, 200],
+          ['gravel', 'れき', 238, 186], ['sand', '砂', 380, 262], ['mud', '泥', 525, 340]]) {
+          const target = point(img, x, y);
+          organ(img, key, name, x, y, key === 'river' ? 145 : target.x, target.y - 35, key === o.grain ? 'green' : 'ink');
+        }
+      } else {
+        const crop = values => ({ x: values[0], y: values[1], width: values[2], height: values[3] });
+        image('strata-1-c3.jpg', { x: 20, y: 84, width: 270, height: 200 }, crop(grainCrop));
+        image('strata-2-c1.jpg', { x: 310, y: 84, width: 270, height: 200 }, crop(rockCrop));
+        text('title', '粒がおし固められると、堆積岩になる', 20, 30, 'green');
+        text('heading:1', '粒', 155, 68, 'ink', 19, 'middle');
+        text('heading:2', '堆積岩', 445, 68, 'ink', 19, 'middle');
+        text('grain-name', name, 155, 320, 'green', 19, 'middle');
+        text('rock-name', rockName, 445, 320, 'green', 19, 'middle');
+      }
     }
     if (scene.kind === 'eco-pyramid') {
       const order = Number(o.stage.slice(1)), [plant, herb, carn, title] = pyramidStages[o.event][order - 1];
@@ -371,7 +423,7 @@
         rows.forEach(([key, name, x, y, tx, ty]) => { tag(key, name, x, y); pin(key, img, tx, ty); });
         tag('caption:1', names[2], 300, 376, 'green');
       }
-    } else {
+    } else if (scene.kind === 'bio-animals') {
       const matches = Object.fromEntries(animals.map(([key, , breath, skin, birth]) => [key,
         Number(o.breath === breath) + Number(o.skin === skin) + Number(o.birth === birth)]));
       const maximum = Math.max(...Object.values(matches)), group = animals.find(a => matches[a[0]] === 3)?.[0] || 'none';
@@ -492,6 +544,39 @@
           bound(mark, mark.key === 'female-scale' ? 20 : 300, 0, 280, 130, 2);
         }
       }
+    }
+    if (scene.kind.startsWith('earth-')) {
+      [...p.tags, ...p.texts].forEach(mark => { mark.keepBounds = true; });
+      p.texts.forEach(mark => {
+        if (mark.key.startsWith('heading:')) return;
+        const left = ['shape', 'grain-name'].includes(mark.key), right = ['rock', 'rock-name'].includes(mark.key);
+        bound(mark, right ? p.images[1].x : 20, left || right ? p.images[0].y + p.images[0].height + 6 : Math.max(8, mark.y - 24),
+          left || right ? p.images[right ? 1 : 0].width : 560, left || right ? 55 : 32, 2);
+      });
+      p.tags.forEach(mark => bound(mark, Math.max(12, mark.x - 140), Math.max(45, mark.y - 35), Math.min(280, 588 - Math.max(12, mark.x - 140)), 55, 2));
+    }
+    if (scene.kind === 'earth-volcano' && !compact) {
+      // 岩石の色は見出しの横へ置き、画像の実表示高 130px と文の余白を保つ。
+      const width = Number.isFinite(layout?.widthPx) && layout.widthPx > 0 ? layout.widthPx : 700;
+      const font = Math.max(19, config.minTextPx * config.width / width);
+      const gap = Math.max(6, 4 * config.width / width), rowHeight = font * 1.2;
+      const height = Math.max(130 * config.width / width, Math.min(180, config.height - 6 * rowHeight - 8 * gap));
+      const imageTop = 2 * rowHeight + 3 * gap, nameTop = imageTop + height + gap;
+      p.images.forEach(img => {
+        const center = img.x + img.width / 2;
+        img.width *= height / img.height; img.height = height;
+        img.x = center - img.width / 2; img.y = imageTop;
+      });
+      p.texts.forEach(mark => {
+        const right = ['heading:2', 'rock'].includes(mark.key), left = ['heading:1', 'shape'].includes(mark.key);
+        const row = ['eruption', 'cooling', 'examples'].indexOf(mark.key);
+        const top = mark.key === 'title' ? gap : mark.key.startsWith('heading:') || mark.key === 'color' ? rowHeight + 2 * gap :
+          nameTop + (row + 1) * (rowHeight + gap);
+        const x = mark.key === 'color' ? 365 : mark.key === 'heading:2' ? 310 : right ? 320 : 20;
+        const width = mark.key === 'color' ? 215 : mark.key === 'heading:2' ? 2 * font : right ? 260 : left ? 270 : 560;
+        mark.x = mark.anchor === 'middle' ? x + width / 2 : x; mark.y = top + font;
+        bound(mark, x, top, width, rowHeight + 1e-7, 1);
+      });
     }
     const marks = [...p.tags, ...p.texts];
     function below(mark) { p.below.push({ key: mark.key, text: mark.text, tone: mark.tone,

@@ -71,7 +71,7 @@
   function packPictureLabels(labels, obstacles, fallback) {
     const occupied = fallback.flatMap((p, i) => p.hidden ? [] : [labelBox({ ...labels[i], ...p })]);
     labels.forEach((label, index) => {
-      if (!fallback[index].hidden) return;
+      if (!fallback[index].hidden || label.spaced) return;
       const b = label.bounds || { x: 0, y: 0, width: config.width, height: config.height };
       for (const width of (label.keepBounds ? [b.width] : [b.width, config.width])) {
         const lines = label.maxRows === 1 ? [label.text] : wrapPictureText(label.text, width, label.fontSize);
@@ -224,7 +224,7 @@
     }
     function fits(box, label) {
       const b = label?.bounds;
-      const gap = label?.matter ? 4 * size.unitPerPx : 0;
+      const gap = label?.matter || label?.spaced ? 4 * size.unitPerPx : 0;
       const spaced = { left: box.left - gap, right: box.right + gap, top: box.top - gap, bottom: box.bottom + gap };
       return withinBoard(spaced) && !occupied.some(other => overlaps(spaced, other)) &&
         (!b || box.left >= b.x && box.right <= b.x + b.width && box.top >= b.y && box.bottom <= b.y + b.height) &&
@@ -291,7 +291,7 @@
       }
       if (label.picture) {
         const box = labelBox(label), b = label.bounds;
-        if (fits(box) && (!label.maxRows || label.lines.length <= label.maxRows) &&
+        if (fits(box, label.spaced ? label : undefined) && (!label.maxRows || label.lines.length <= label.maxRows) &&
           (!b || box.left >= b.x && box.right <= b.x + b.width && box.top >= b.y && box.bottom <= b.y + b.height)) {
           occupied.push(box); placed[index].hidden = false; continue;
         }

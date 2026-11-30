@@ -30,7 +30,7 @@ test('HTML の読み込み順と PRECACHE が一致し、全ファイルが実�
   assert.ok(cache.includes('./') && cache.includes('index.html'));
   assert.ok(cache.includes('assets/mascots/mascot_E.svg'));
   assert.ok(cache.includes('assets/pen.svg'));
-  for (const file of ['js/matter.js', 'content/scripts-matter1.js', 'content/voice-matter1.js', 'js/force.js', 'content/scripts-force.js', 'content/voice-force.js',
+  for (const file of ['content/scripts-earth1.js', 'content/voice-earth1.js', 'js/matter.js', 'content/scripts-matter1.js', 'content/voice-matter1.js', 'js/force.js', 'content/scripts-force.js', 'content/voice-force.js',
     'js/picture.js', 'content/scripts-bio1.js', 'content/voice-bio1.js', 'content/scripts-bio2.js', 'content/voice-bio2.js', 'content/scripts-life3.js', 'content/voice-life3.js', 'content/scripts-eco3.js', 'content/voice-eco3.js']) {
     assert.ok(files.includes(file)); assert.ok(cache.includes(file));
   }
@@ -39,6 +39,10 @@ test('HTML の読み込み順と PRECACHE が一致し、全ファイルが実�
   assert.ok(files.indexOf('js/picture.js') < files.indexOf('js/scene.js'));
   const pictures = fs.readdirSync(path.join(base, 'assets/images/bio1'));
   assert.equal(pictures.length, 10);
+  const earthImages = fs.readdirSync(path.join(base, 'assets/images/earth1')).filter(file => file !== 'strata-1-c4.jpg');
+  assert.equal(earthImages.length, 7);
+  earthImages.forEach(file => assert.ok(cache.includes('assets/images/earth1/' + file), file));
+  assert.ok(!cache.includes('assets/images/earth1/strata-1-c4.jpg'));
   const eco3 = fs.readdirSync(path.join(base, 'assets/images/eco3'));
   assert.equal(eco3.length, 16);
   eco3.forEach(file => assert.ok(cache.includes('assets/images/eco3/' + file), file));

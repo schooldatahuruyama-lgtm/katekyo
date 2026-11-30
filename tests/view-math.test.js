@@ -16,6 +16,163 @@ function bioVariants(id) {
     .map(options => ({ ...boards.get(id).scene, options }));
 }
 
+function earthVariants(id) {
+  return id === 'earth-quake' ? Array.from({ length: 8 }, (_, i) => {
+    const s = boards.get(id).scene; s.elements[0].distance = (i + 1) * 30; return s;
+  }) : bioVariants(id);
+}
+
+for (const width of [279, 335, 419, 420, 700, 1100]) {
+  test(`火山: ${width}px 全6通りで名前と冷え方が欠けず、通常幅は画像も全文も盤内`, () => {
+    const ui = screen('', width), board = boards.get('earth-volcano'), renderer = ui.api.boardView.create(ui.host, board);
+    const unit = view.sizes(width).unitPerPx, gap = 4 * unit - 1e-7;
+    for (const current of earthVariants(board.id)) {
+      renderer.setScene(current);
+      const result = bioResult(ui, current), texts = elements(ui, el => el.attributes['data-picture-text']);
+      const below = elements(ui, el => el.attributes['data-picture-below']);
+      const keys = ['title', 'heading:1', 'heading:2', 'shape', 'rock', 'eruption', 'color', 'cooling', 'examples'];
+      assert.deepEqual([...texts.map(el => el.attributes['data-picture-text']), ...below.map(el => el.attributes['data-picture-below'])].sort(), keys.sort());
+      const rock = [...texts, ...below].find(el => (el.attributes['data-picture-text'] || el.attributes['data-picture-below']) === 'rock');
+      assert.match(rock.textContent, /^[^（]+（(?:火山岩|深成岩)）$/);
+      const cooling = [...texts, ...below].find(el => (el.attributes['data-picture-text'] || el.attributes['data-picture-below']) === 'cooling');
+      assert.equal(cooling.textContent, current.options.rock === 'volcanic' ? '火山岩: 地表や地表近くで急に冷えた' : '深成岩: 地下深くでゆっくり冷えた');
+      if (width >= 420) {
+        assert.deepEqual(result.picture.below, []); assert.equal(below.length, 0);
+        assert.equal(rock.children.filter(el => el.tagName === 'tspan').length, 1);
+        const boxes = texts.map(pictureBox);
+        assert.ok(texts.every(el => Number(el.attributes['font-size']) / unit >= 16 - 1e-8));
+        assert.equal(texts.find(el => el.attributes['data-picture-text'] === 'examples').attributes.fill,
+          texts.find(el => el.attributes['data-picture-text'] === 'color').attributes.fill);
+        assert.equal(elements(ui, el => el.tagName === 'image').length, 2);
+        result.picture.images.forEach((img, i) => {
+          assert.ok(img.height / unit >= 130 - 1e-8);
+          assert.ok(Math.abs(img.width / img.height - [270 / 180, 260 / 180][i]) < 1e-8);
+          boxes.push({ left: img.x, right: img.x + img.width, top: img.y, bottom: img.y + img.height });
+        });
+        for (const [i, box] of boxes.entries()) {
+          assert.ok(box.left >= gap && box.top >= gap && box.right <= 600 - gap && box.bottom <= 420 - gap);
+          boxes.slice(i + 1).forEach(other => assert.equal(overlap({ left: box.left - gap, right: box.right + gap,
+            top: box.top - gap, bottom: box.bottom + gap }, other), false));
+        }
+      } else {
+        assert.ok(below.length > 0);
+        for (const row of below) assert.equal(row.textContent, result.marks.find(mark => mark.key === row.attributes['data-picture-below']).text);
+      }
+      ui.mutations.length = 0;
+    }
+    renderer.destroy();
+  });
+}
+
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['earth-quake', 'earth-volcano', 'earth-strata']) {
+  test(`${id}: ${width}px 全配置で16px・4px余白、文字の欠落・線との衝突なし`, () => {
+    const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board), size = view.sizes(width);
+    for (const current of earthVariants(id)) {
+      renderer.setScene(current);
+      const result = scene.trace(current, { widthPx: width, compact: width < 420 });
+      const texts = elements(ui, el => el.attributes['data-matter-text'] || el.attributes['data-picture-text']);
+      const below = elements(ui, el => el.attributes['data-picture-below']);
+      const boxes = texts.map(pictureBox), gap = 4 * size.unitPerPx - 1e-7;
+      for (const [i, box] of boxes.entries()) {
+        const key = texts[i].attributes['data-matter-text'] || texts[i].attributes['data-picture-text'];
+        assert.ok(Number(texts[i].attributes['font-size']) / size.unitPerPx >= 16 - 1e-8, key);
+        assert.ok(box.left >= gap && box.top >= gap && box.right <= 600 - gap && box.bottom <= 420 - gap, key);
+        boxes.slice(i + 1).forEach(other => assert.equal(overlap({ left: box.left - gap, right: box.right + gap, top: box.top - gap, bottom: box.bottom + gap }, other), false, key));
+        if (result.matter) {
+          for (const l of result.matter.lines) assert.equal(crossesLine(box, { x1: l.from.x, y1: l.from.y, x2: l.to.x, y2: l.to.y }, (l.width / 2 + 2) * size.unitPerPx), false, key + '/' + l.key);
+          assertCirclesClear(box, [...result.matter.points.map(p => ({ ...p, r: p.radius })), ...scene.handles(current).map(h => ({ ...h, r: size.hitRadius }))]);
+        } else {
+          const mark = result.marks.find(m => m.key === key);
+          assert.ok(box.left >= mark.bounds.x - 1e-8 && box.right <= mark.bounds.x + mark.bounds.width + 1e-8, key);
+          assert.ok(box.top >= mark.bounds.y - 1e-8 && box.bottom <= mark.bounds.y + mark.bounds.height + 1e-8, key);
+          if (id === 'earth-strata' && current.options.view === 'deposit' && key !== 'title') {
+            const pin = result.picture.pins.find(p => p.key === key);
+            assert.ok(box.bottom < pin.to.y, key + ': 帯より上');
+          }
+        }
+      }
+      for (const mark of result.marks) {
+        const matching = [...texts.filter(el => (el.attributes['data-matter-text'] || el.attributes['data-picture-text']) === mark.key),
+          ...below.filter(el => el.attributes['data-picture-below'] === mark.key || ['graph-x', 'graph-y'].includes(mark.key) && el.attributes['data-picture-below'] === 'axes')];
+        assert.equal(matching.length, 1, mark.key);
+        assert.ok(matching[0].textContent.includes(mark.text), mark.key);
+        const rows = matching[0].children.filter(el => el.tagName === 'tspan' || el.tagName === 'span').map(el => el.textContent);
+        for (const match of mark.text.matchAll(/\d+(?:\.\d+)?(?:〜\d+(?:\.\d+)?)?\s+(?:km|mm|秒)/g))
+          assert.ok(rows.some(row => row.includes(match[0])), mark.text);
+      }
+      if (result.matter) for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
+        renderer.setScene(current);
+        ui.find(el => el.attributes['data-handle'] === 'distance').dispatch('keydown', { key });
+        assert.deepEqual(JSON.parse(JSON.stringify(board.scene)), scene.stepHandle(current, 'station', 'distance', key));
+      }
+      ui.mutations.length = 0;
+    }
+    renderer.destroy();
+  });
+}
+
+test('earth-quake: 全距離でポインターの端・NaN・巨大座標、近い刻みに対応', () => {
+  const width = 279, ui = screen('', width), board = boards.get('earth-quake'), renderer = ui.api.boardView.create(ui.host, board);
+  const svg = ui.find(el => el.tagName === 'svg');
+  for (const current of earthVariants(board.id)) for (const p of [{ x: -1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: NaN, y: 10 }, { x: 550, y: 214 }]) {
+    renderer.setScene(current);
+    const h = scene.handles(current)[0], knob = ui.find(el => el.attributes['data-handle'] === 'distance');
+    knob.dispatch('pointerdown', { pointerId: 7, clientX: 20 + h.x * width / 600, clientY: 40 + h.y * width / 600 });
+    svg.dispatch('pointermove', { pointerId: 7, clientX: 20 + p.x * width / 600, clientY: 40 + p.y * width / 600 });
+    svg.dispatch('pointerup', { pointerId: 7 });
+    assert.deepEqual(JSON.parse(JSON.stringify(board.scene)), scene.moveElement(current, 'station', 'distance', p));
+    assert.equal(svg.capture, null); ui.mutations.length = 0;
+  }
+  renderer.destroy();
+});
+
+test('earth: 画像が失敗しても全配置・指定6幅で枠内に16pxの説明を出し、名前は残す', () => {
+  for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['earth-volcano', 'earth-strata']) {
+    const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board), size = view.sizes(width);
+    for (const current of earthVariants(id)) {
+      renderer.setScene(current);
+      const before = elements(ui, el => el.attributes['data-picture-text'] || el.attributes['data-picture-below']).map(el => el.textContent);
+      const images = elements(ui, el => el.tagName === 'image'), result = scene.trace(current);
+      images.forEach(el => el.dispatch('error'));
+      const errors = visibleElements(ui, el => el.attributes.class === 'picture-error');
+      assert.equal(errors.length, images.length);
+      errors.forEach((el, i) => {
+        assert.equal(el.textContent, '画像を読みこめませんでした');
+        const box = pictureBox(el), img = result.picture.images[i], gap = 4 * size.unitPerPx - 1e-7;
+        assert.ok(Number(el.attributes['font-size']) / size.unitPerPx >= 16);
+        assert.ok(box.left >= img.x + gap && box.right <= img.x + img.width - gap && box.top >= img.y + gap && box.bottom <= img.y + img.height - gap);
+      });
+      assert.deepEqual(elements(ui, el => el.attributes['data-picture-text'] || el.attributes['data-picture-below']).map(el => el.textContent), before);
+      ui.mutations.length = 0;
+    }
+    renderer.destroy();
+  }
+});
+
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['earth-volcano', 'earth-strata']) {
+  test(`${id}: ${width}px 全組のクリック後は新規画面と同じ文字・画像になる`, () => {
+    const ui = openBio(id, width);
+    for (const current of bioVariants(id)) {
+      selectBio(ui, current.options); checkBioPicture(ui);
+      assert.deepEqual(bioSnapshot(ui), bioSnapshot(openBio(id, width, current)));
+    }
+  });
+}
+
+test('earth-quake: 読み出しはgraph-pointの手から、地層のimageでは名前を出さない', () => {
+  const ui = screen('?board=earth-quake', 335); startLesson(ui);
+  const steps = require('../content/scripts-earth1.js').BOARDS['earth-quake'];
+  for (let i = 0; i < steps.length; i++) {
+    assert.equal(ui.find(el => el.className === 'readout').hidden, i < 3);
+    if (i < steps.length - 1) { ui.button('次へ').dispatch('click'); ui.button('次へ').dispatch('click'); }
+  }
+  const { ui: imageUi, board, renderer } = animationBoard('earth-strata', 335);
+  renderer.setState(drawing(board, 'image', 1));
+  assert.equal(visibleElements(imageUi, el => el.attributes['data-picture-text'] || el.attributes['data-picture-below'] && !el.hidden).length, 0);
+  assert.equal(visibleElements(imageUi, el => el.attributes['data-picture-image']).length, 1);
+  renderer.destroy();
+});
+
 for (const width of [279, 335, 419, 420, 700, 1100]) {
   test(`自然: ${width}pxの全13通りで棒を覆わず、生物名は自分の画像のそば、選択したはたらきだけ太字`, () => {
     for (const id of ['eco-pyramid', 'eco-carbon']) {
@@ -460,7 +617,7 @@ test('動物: 一致あり→なし→ありで緑の行・輪・〇が消えて
   assert.equal(ui.find(el => el.attributes['data-picture-ring']).attributes['data-picture-ring'], 'bird');
 });
 
-for (const width of [279, 375, 700]) for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']) {
+for (const width of [279, 375, 700]) for (const id of ['earth-volcano', 'earth-strata', 'bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']) {
   test(`${id}: ${width}pxの同じ画面で全組合せをクリックし、新規画面と全文字・色・位置・折り返し・画像・線・輪が一致する`, () => {
     const ui = openBio(id, width), initial = bioSnapshot(ui);
     const svg = ui.find(el => el.attributes.class === 'board-svg');
@@ -639,7 +796,7 @@ test('700pxの全68通り: 指示書の名前・画像の題・下の文から40
   }
 });
 
-for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']) {
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['earth-volcano', 'earth-strata', 'bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']) {
   test(`${id}: 盤幅${width}pxで全組合せの文字を16px以上・盤内・文字や輪との重なりなしで描く`, () => {
     const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board), size = view.sizes(width);
     for (const current of bioVariants(id)) {
@@ -1605,7 +1762,7 @@ for (const width of [264, 319, 375, 612, 1100]) {
         assert.equal(label.priority, label.matter && label.tick ? 0 : label.id.startsWith('angle-name') ? 2 : label.id.startsWith('angle') || label.id.startsWith('tick-') ? 0 :
           label.id.startsWith('handle') || label.id === 'mark-force' ? 1 : label.id.startsWith('image') ? 3 : 4);
         if (label.fixed) assert.equal(placed[i].hidden, false);
-        if (width >= 612 && !id.startsWith('life-') && !label.matter && (label.id.startsWith('mark-') || label.id.startsWith('handle-'))) {
+        if (width >= 612 && !id.startsWith('earth-') && !id.startsWith('life-') && !label.matter && (label.id.startsWith('mark-') || label.id.startsWith('handle-'))) {
           assert.equal(placed[i].hidden, false, id + ': ' + label.text);
         }
         if (label.fixed || placed[i].hidden) return;
@@ -1715,6 +1872,7 @@ function screen(search = '', width = 600, options = {}) {
   doc.defaultView = win;
   const host = new Element('main');
   const context = vm.createContext({ document: doc, URL, Hikari: { config: require('../js/config.js'),
+    scriptsEarth1: require('../content/scripts-earth1.js'), voiceDataEarth1: require('../content/voice-earth1.js'),
     scriptsMatter1: require('../content/scripts-matter1.js'), voiceDataMatter1: require('../content/voice-matter1.js'),
     scriptsEco3: require('../content/scripts-eco3.js'), voiceDataEco3: require('../content/voice-eco3.js'),
     scriptsLife3: require('../content/scripts-life3.js'), voiceDataLife3: require('../content/voice-life3.js'),
@@ -1750,7 +1908,7 @@ for (const { id } of boards.list()) {
     const ui = screen(), board = boards.get(id);
     const renderer = ui.api.boardView.create(ui.host, board);
     assert.equal(ui.find(el => el.tagName === 'svg').attributes.viewBox, '0 0 600 420');
-    assert.ok(ui.find(el => el.tagName === (id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
+    assert.ok(ui.find(el => el.tagName === (id === 'earth-quake' ? 'line' : id.startsWith('earth-') ? 'image' : id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
     for (const handle of scene.handles(board.scene)) {
       const knob = ui.find(el => el.attributes['data-element-id'] === handle.elementId && el.attributes['data-handle'] === handle.handle);
       assert.equal(knob.attributes.tabindex, '0');
@@ -2091,7 +2249,7 @@ const scriptsBio1 = require('../content/scripts-bio1.js');
 const scriptsBio2 = require('../content/scripts-bio2.js');
 const scriptsLife3 = require('../content/scripts-life3.js');
 const scriptsEco3 = require('../content/scripts-eco3.js');
-const boardScripts = id => id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
+const boardScripts = id => id.startsWith('earth-') ? require('../content/scripts-earth1.js') : id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
 const explain = require('../js/explain.js');
 const voiceData = require('../content/voice-light.js');
 const settle = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
@@ -2130,6 +2288,88 @@ function animationBoard(id = 'reflect', width = 600) {
   const renderer = ui.api.boardView.create(ui.host, board, () => calls.change++, undefined, { parts: [] });
   return { ui, board, renderer, calls };
 }
+function pointHighlights(ui) {
+  return visibleElements(ui, el =>
+    el.tagName === 'circle' && el.attributes.stroke === '#1A5CFF' && Number(el.attributes.opacity) > 0 ||
+    el.className === 'picture-below-highlight' && Number(el.style.opacity) > 0);
+}
+
+for (const width of [279, 700]) for (const teacher of scripts.TEACHERS) {
+  for (const [id, token, indices, voiceGroup] of [
+    ['earth-volcano', 'point:controls', [2, 3, 6], 'earth1'],
+    ['bio-plants', 'point:controls', [5, 6, 7], 'bio1'],
+    ['eco-pyramid', 'point:bars', [5, 6], 'eco3'],
+  ]) test(`${id}・先生${teacher.id}・${width}px: 同じ指示の各手で印が再表示され、完了・巻き戻し・とばすと消える`, () => {
+    const { ui, board, renderer } = animationBoard(id, width);
+    const result = bioResult(ui, board.scene);
+    const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, result, scene.handles(board.scene), {
+      clipSeconds: require('../content/voice-' + voiceGroup + '.js').CLIPS[id][teacher.id].map(clip => clip[1]),
+    });
+    const set = (index, time) => renderer.setState(explain.stateAt(timeline, index, time), timeline.steps[index].start + time);
+    let first;
+    for (const index of [...indices, ...indices.slice().reverse()]) {
+      set(index, 0); assert.equal(pointHighlights(ui).length, 0);
+      const part = timeline.steps[index].parts.find(part => part.token === token);
+      set(index, part.start + part.duration / 2);
+      const highlights = pointHighlights(ui);
+      assert.ok(highlights.length > 0, `${index + 1}手目`);
+      const snapshot = highlights.map(el => ({ attrs: { ...el.attributes }, opacity: el.style.opacity }));
+      if (first) assert.deepEqual(snapshot, first); else first = snapshot;
+      if (token === 'point:controls') for (const el of highlights) {
+        assert.equal(el.attributes.cx, '300'); assert.equal(el.attributes.cy, '395');
+        assert.equal(el.attributes.opacity, '0.5');
+      }
+      set(index, Infinity); assert.equal(pointHighlights(ui).length, 0);
+    }
+    const index = indices.at(-1), part = timeline.steps[index].parts.find(part => part.token === token);
+    for (const target of [0, timeline.steps.length - 1]) {
+      set(index, part.start + part.duration / 2);
+      set(target, Infinity); assert.equal(pointHighlights(ui).length, 0);
+    }
+    renderer.setState(explain.finalState(timeline)); assert.equal(pointHighlights(ui).length, 0);
+    renderer.setState(null); assert.equal(pointHighlights(ui).length, 0);
+    renderer.destroy();
+  });
+}
+
+for (const teacher of scripts.TEACHERS) for (const action of ['back', 'next', 'skip', 'teacher']) {
+  test(`火山・先生${teacher.id}: 指示の途中で${action}しても印が残らず、説明を再開できる`, () => {
+    const ui = screen('?board=earth-volcano', 279, { saved: JSON.stringify({ teacher: teacher.id }) });
+    startLesson(ui);
+    const advanceSteps = count => { for (let i = 0; i < count * 2; i++) ui.button('次へ ▶').dispatch('click'); };
+    advanceSteps(3); ui.advance(300);
+    assert.ok(pointHighlights(ui).length > 0);
+    if (action === 'back') {
+      ui.button('◀ もどる').dispatch('click'); assert.equal(pointHighlights(ui).length, 0);
+      ui.advance(300); assert.ok(pointHighlights(ui).length > 0);
+      ui.button('次へ ▶').dispatch('click'); assert.equal(pointHighlights(ui).length, 0);
+    } else if (action === 'next') {
+      ui.button('次へ ▶').dispatch('click'); assert.equal(pointHighlights(ui).length, 0);
+      ui.button('次へ ▶').dispatch('click'); ui.advance(300); assert.equal(pointHighlights(ui).length, 0);
+    } else if (action === 'teacher') {
+      ui.button('先生をかえる').dispatch('click'); assert.equal(pointHighlights(ui).length, 0);
+      const next = scripts.TEACHERS[(scripts.TEACHERS.indexOf(teacher) + 1) % scripts.TEACHERS.length];
+      ui.button(next.name).dispatch('click'); ui.button('音声なしで見る').dispatch('click');
+      assert.equal(pointHighlights(ui).length, 0);
+      advanceSteps(3); ui.advance(300); assert.ok(pointHighlights(ui).length > 0);
+    }
+    ui.button('とばして自分で動かす').dispatch('click');
+    assert.equal(pointHighlights(ui).length, 0);
+    ui.advance(10000); assert.equal(pointHighlights(ui).length, 0);
+    assert.equal(ui.find(el => el.className === 'after').hidden, false);
+  });
+}
+
+test('解けない point は別の場所に印を出さない', () => {
+  const { ui, board, renderer } = animationBoard('earth-volcano');
+  const steps = [{ draw: ['point:controls'] }, { draw: ['point:unknown', 'point:source'] }];
+  const timeline = explain.buildTimeline(steps, board.scene, scene.trace(board.scene), []);
+  assert.ok(timeline.steps[1].parts.every(part => part.items.length === 0));
+  renderer.setState(explain.stateAt(timeline, 0, 300)); assert.ok(pointHighlights(ui).length > 0);
+  renderer.setState(explain.stateAt(timeline, 1, 0)); assert.equal(pointHighlights(ui).length, 0);
+  renderer.destroy();
+});
+
 function assertNoStructureChanges(ui) {
   const forbidden = ['createElement', 'createElementNS', 'appendChild', 'removeChild', 'replaceChildren', 'textContent'];
   assert.equal(ui.mutations.filter(call => forbidden.includes(call.method)).length, 0);
@@ -2157,10 +2397,10 @@ test('説明を300コマ進めても要素を増減せず、計算と配置は�
 test('手が進んでも弧・文字・矢印・強調の印は用意済みの要素を表示する', () => {
   for (const { id } of boards.list()) {
     const { ui, board, renderer, calls } = animationBoard(id);
-    // 生命の盤は初回にbelowの判定でもう一度traceする場合がある。
+    // 画像の盤は初回にbelowの判定でもう一度traceする場合がある。
     const initial = { ...calls };
     const nodes = elements(ui, () => true);
-    const result = (id.startsWith('life-') || id.startsWith('eco-')) ? bioResult(ui, board.scene) : scene.trace(board.scene);
+    const result = (id.startsWith('earth-') || id.startsWith('life-') || id.startsWith('eco-')) ? bioResult(ui, board.scene) : scene.trace(board.scene);
     const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, result, scene.handles(board.scene));
     ui.mutations.length = 0;
     for (const step of timeline.steps) for (const part of step.parts) {
@@ -2169,8 +2409,8 @@ test('手が進んでも弧・文字・矢印・強調の印は用意済みの�
     }
     assertNoStructureChanges(ui);
     assert.ok(elements(ui, () => true).every((el, index) => el === nodes[index]));
-    assert.deepEqual(calls, (id.startsWith('life-') || id.startsWith('eco-')) ? initial : { trace: 1, handles: 1, sizes: 1, placeLabels: 1, change: 1 });
-    assert.ok(visibleElements(ui, el => el.tagName === ((id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'line')).length > 0);
+    assert.deepEqual(calls, (id.startsWith('earth-') || id.startsWith('life-') || id.startsWith('eco-')) ? initial : { trace: 1, handles: 1, sizes: 1, placeLabels: 1, change: 1 });
+    assert.ok(visibleElements(ui, el => el.tagName === ((['earth-volcano', 'earth-strata'].includes(id) || id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'line')).length > 0);
   }
 });
 
@@ -2820,7 +3060,7 @@ for (const { id } of boards.list()) {
     const timeline = explain.buildTimeline(steps, board.scene, scene.trace(board.scene), scene.handles(board.scene), { readMs: steps.map(step => explain.readMs(step.lines.E)) });
     const seen = new Set([currentWords(ui)]), readoutStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
     const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-    const forceToken = { 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
+    const forceToken = { 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
     const firstReadout = (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) : readoutStep >= 0 ? readoutStep : labelStep >= 0 ? labelStep : steps.length - 1;
     const limit = timeline.total + steps.length * 100;
     for (let time = 0; time <= limit && !ui.find(el => el.className === 'explain-controls').hidden; time += 100) {
@@ -3291,23 +3531,28 @@ for (const width of [319, 375, 768, 1100]) for (const { id } of boards.list().fi
   });
 }
 
-for (const id of ['sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals']) for (const teacher of scripts.TEACHERS) {
-  test(`${id}・先生${teacher.id}: 全手を16ms刻みで描き、ペンが有限で最後は操作時と同じ絵になる`, () => {
-    const { ui, board, renderer, calls } = animationBoard(id, 319), steps = boardScripts(id).BOARDS[id];
-    const result = scene.trace(board.scene, { compact: true, widthPx: 319 });
+for (const width of [279, 700]) for (const id of ['straight', 'reflect', 'mirror-image', 'refract', 'lens', 'lens-image', 'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals']) for (const teacher of scripts.TEACHERS) {
+  test(`${id}・先生${teacher.id}・${width}px: 全手を16ms刻みで描き、ペンが有限で最後は操作時と同じ絵になる`, () => {
+    const { ui, board, renderer, calls } = animationBoard(id, width), steps = boardScripts(id).BOARDS[id];
+    const result = scene.trace(board.scene, { compact: width < 420, widthPx: width });
     for (const step of steps) for (const token of step.draw) assert.ok(explain.resolve(token, board.scene, result, scene.handles(board.scene)).items.length, token);
     const timeline = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene), {
-      clipSeconds: require('../content/voice-' + (id.startsWith('bio-') ? 'bio1' : id.startsWith('force-') ? 'force' : 'sound') + '.js').CLIPS[id][teacher.id].map(clip => clip[1]),
+      clipSeconds: require('../content/voice-' + (id.startsWith('bio-') ? 'bio1' : id.startsWith('force-') ? 'force' : id.startsWith('sound-') ? 'sound' : 'light') + '.js').CLIPS[id][teacher.id].map(clip => clip[1]),
     });
+    const before = { ...calls };
     ui.mutations.length = 0;
     for (const step of timeline.steps) for (let time = 0; time <= step.duration; time += 16) {
       assert.doesNotThrow(() => renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time));
       const pen = ui.find(el => el.attributes.class === 'pen');
       if (pen.hasAttribute('transform')) assert.ok(penTip(ui).every(Number.isFinite));
+      for (const change of ui.mutations) if (change.method === 'setAttribute')
+        assert.doesNotMatch(change.element.attributes[change.key] || '', /NaN|Infinity|undefined/);
+      assertNoStructureChanges(ui);
+      ui.mutations.length = 0;
     }
     renderer.setState(explain.finalState(timeline), timeline.total);
     assertNoStructureChanges(ui);
-    assert.deepEqual(calls, { trace: 1, handles: 1, sizes: 1, placeLabels: 1, change: 1 });
+    assert.deepEqual(calls, before);
     function artSnapshot() {
       return visibleElements(ui, el => ['path', 'line', 'rect', 'polygon', 'circle', 'ellipse', 'text', 'image'].includes(el.tagName) && el.attributes.class !== 'pen' &&
         !el.parent?.attributes['data-handle'] && el.parent?.tagName !== 'clipPath').map(el => {
@@ -3319,8 +3564,15 @@ for (const id of ['sound-wave', 'sound-string', 'sound-speed', 'force-spring', '
     }
     const final = artSnapshot();
     const below = visibleElements(ui, el => el.attributes['data-picture-below']).map(el => el.textContent);
+    assert.equal(pointHighlights(ui).length, 0);
     renderer.setState(null);
-    assert.deepEqual(artSnapshot(), final);
+    if (Object.hasOwn(scripts.BOARDS, id)) {
+      // 光の盤は終了時に光源の印を操作用つまみに替えるので、切り替え後を通常表示と比べる。
+      const explored = artSnapshot();
+      renderer.destroy();
+      ui.api.boardView.create(ui.host, board);
+      assert.deepEqual(artSnapshot(), explored);
+    } else assert.deepEqual(artSnapshot(), final);
     assert.deepEqual(visibleElements(ui, el => el.attributes['data-picture-below']).map(el => el.textContent), below);
     assert.equal(!!ui.find(el => el.attributes.class === 'handle'), scene.handles(board.scene).length > 0);
   });
@@ -3992,7 +4244,7 @@ for (const width of [279, 335, 419]) for (const teacher of scripts.TEACHERS) {
   });
 }
 
-for (const width of [279, 700]) for (const id of ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']) for (const teacher of scripts.TEACHERS) {
+for (const width of [279, 700]) for (const id of ['earth-quake', 'earth-volcano', 'earth-strata', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']) for (const teacher of scripts.TEACHERS) {
   test(`${id}・先生${teacher.id}・${width}px: 全手を16ms刻みで描き、ペンが有限で最後は操作時と同じ絵になる`, () => {
     const { ui, board, renderer, calls } = animationBoard(id, width), steps = boardScripts(id).BOARDS[id];
     const result = bioResult(ui, board.scene);
@@ -4009,7 +4261,7 @@ for (const width of [279, 700]) for (const id of ['matter-density', 'matter-solu
       assert.equal(visibleElements(ui, el => el.tagName === 'circle' && el.attributes['data-matter']?.startsWith('sugar-')).length, result.measures.sugar / 5);
     }
     const timeline = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene), {
-      clipSeconds: require('../content/voice-' + (id.startsWith('matter-') ? 'matter1' : id.startsWith('eco-') ? 'eco3' : id.startsWith('life-') ? 'life3' : 'bio2') + '.js').CLIPS[id][teacher.id].map(clip => clip[1]),
+      clipSeconds: require('../content/voice-' + (id.startsWith('earth-') ? 'earth1' : id.startsWith('matter-') ? 'matter1' : id.startsWith('eco-') ? 'eco3' : id.startsWith('life-') ? 'life3' : 'bio2') + '.js').CLIPS[id][teacher.id].map(clip => clip[1]),
     });
     const before = { ...calls };
     ui.mutations.length = 0;
@@ -4017,12 +4269,10 @@ for (const width of [279, 700]) for (const id of ['matter-density', 'matter-solu
       assert.doesNotThrow(() => renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time));
       const pen = ui.find(el => el.attributes.class === 'pen');
       if (pen.hasAttribute('transform')) assert.ok(penTip(ui).every(Number.isFinite));
-      if (id.startsWith('life-') || id.startsWith('eco-')) {
-        for (const change of ui.mutations) if (change.method === 'setAttribute')
-          assert.doesNotMatch(change.element.attributes[change.key] || '', /NaN|Infinity|undefined/);
-        assertNoStructureChanges(ui);
-        ui.mutations.length = 0;
-      }
+      for (const change of ui.mutations) if (change.method === 'setAttribute')
+        assert.doesNotMatch(change.element.attributes[change.key] || '', /NaN|Infinity|undefined/);
+      assertNoStructureChanges(ui);
+      ui.mutations.length = 0;
       if (id.startsWith('eco-')) {
         const reveal = id === 'eco-pyramid' ? 'bars' : 'air';
         const at = steps.findIndex(s => s.draw.includes('label:' + reveal));

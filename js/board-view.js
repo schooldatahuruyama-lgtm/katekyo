@@ -26,7 +26,7 @@
       result.matter.points.forEach(point => obstacles.push({ x: point.x, y: point.y, r: point.radius + padding }));
       result.marks.forEach(mark => {
         const lines = math.matterTextLines(mark.text, mark.width, size.textSize);
-        const axis = graph && ['graph-y', 'temperature', 'minutes'].includes(mark.key);
+        const axis = graph && ['graph-y', 'graph-x', 'temperature', 'minutes'].includes(mark.key);
         const graphNote = graph && ['kno3', 'nacl', 'added', 'graph-crystals', 'melting', 'boiling'].includes(mark.key);
         const model = result.matter.model, caption = model && ['state', 'state-note'].includes(mark.key);
         const inside = frames.find(frame => mark.inside?.includes(frame.key) && !frame.key.endsWith('-water'));
@@ -73,7 +73,7 @@
         const lines = mark.maxRows === 1 ? [mark.text] : math.wrapPictureText(mark.text, maxWidth, fontSize);
         labels.push({ id: 'mark-' + mark.key, text: mark.text, lines, x: mark.x, y: mark.y, anchor: mark.anchor,
           fontSize, priority: 4, textLength: Math.max(...lines.map(t => math.pictureTextWidth(t, fontSize))),
-          bounds: mark.bounds, keepBounds: mark.keepBounds, maxRows: mark.maxRows || 2,
+          bounds: mark.bounds, keepBounds: mark.keepBounds, spaced: result.picture.kind.startsWith('earth-'), maxRows: mark.maxRows || 2,
           color: pictureColor(mark.tone), bold: mark.key === 'title' || mark.emphasis || mark.bold, emphasis: mark.emphasis, picture: true, tag, preferOwn: true, searchBoard: true });
       });
       return { labels, obstacles };
@@ -601,7 +601,8 @@
           class: 'picture-frame', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' }, group);
         const fallback = svgNode('g', { display: 'none', 'data-picture-error': img.key }, group);
         svgNode('rect', { x: img.x, y: img.y, width: img.width, height: img.height, fill: C.paper }, fallback);
-        const rows = math.wrapPictureText('画像を読みこめませんでした', img.width - 12, s.textSize);
+        const rows = shapes.kind.startsWith('earth-') && math.pictureTextWidth('画像を読みこめませんでした', s.textSize) > img.width - 8 * s.unitPerPx ?
+          ['画像を', '読みこめません', 'でした'] : math.wrapPictureText('画像を読みこめませんでした', img.width - 12, s.textSize);
         const message = svgNode('text', { x: img.x + img.width / 2, y: img.y + img.height / 2 - (rows.length - 1) * s.textSize * .6,
           'text-anchor': 'middle', 'font-size': s.textSize, fill: C.text, class: 'picture-error' }, fallback);
         rows.forEach((row, i) => svgNode('tspan', { x: img.x + img.width / 2, dy: i ? s.textSize * 1.2 : 0 }, message, row));

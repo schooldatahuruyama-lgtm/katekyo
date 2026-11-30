@@ -15,6 +15,7 @@
     { id: 'force', title: '中 1 力の世界', teacher: 'E', boards: ['force-spring', 'force-arrow', 'force-balance'] },
     { id: 'bio1', title: '中 1 生物の観察と分類', teacher: 'E', boards: ['bio-flower', 'bio-plants', 'bio-animals'] },
     { id: 'matter1', title: '中 1 身のまわりの物質', teacher: 'E', boards: ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state'] },
+    { id: 'earth1', title: '中 1 大地の成り立ちと変化', teacher: 'E', boards: ['earth-quake', 'earth-volcano', 'earth-strata'] },
     { id: 'bio2', title: '中 2 生物の体のつくりとはたらき', teacher: 'E', boards: ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex'] },
     { id: 'life3', title: '中 3 生命の連続性', teacher: 'E', boards: ['life-division', 'life-reproduction', 'life-heredity', 'life-generations'] },
     { id: 'eco3', title: '中 3 自然と人間', teacher: 'E', boards: ['eco-pyramid', 'eco-carbon'] },
@@ -411,6 +412,33 @@
       ] }
   );
 
+  data.push(
+    { id: 'earth-quake', title: '地震のゆれの伝わり方', question: 'はじめの小さなゆれと、あとの大きなゆれは、なぜずれる？', heading: 'P 波と S 波がとどく時刻をくらべよう',
+      intro: '地震のゆれは、速い P 波とおそい S 波で伝わります。震源からの距離を変えて、2 つの波がとどく時刻の差をしらべましょう。',
+      scene: { id: 'earth-quake-basic', kind: 'earth-quake', elements: [{ id: 'station', type: 'station', distance: 120 }] }, controls: [],
+      prompts: [
+        { id: 'quake-1', text: '距離を 240 km にして、初期微動継続時間をたしかめよう。', when: { all: [{ measure: 'distance', op: 'is', value: 240 }] } },
+        { id: 'quake-2', text: '初期微動継続時間が 5 秒になる地点を見つけよう。', when: { all: [{ measure: 'durationSec', op: 'is', value: 5 }] } },
+        { id: 'quake-3', text: 'S 波が 60 秒後にとどく地点を見つけよう。', when: { all: [{ measure: 'sSec', op: 'is', value: 60 }] } },
+      ] },
+    { id: 'earth-volcano', title: '火山の形とマグマ', question: '火山の形は、何で決まる？', heading: 'マグマのねばりけと火山の形をくらべよう',
+      intro: '火山の形や噴火のようす、できる岩石の色は、マグマのねばりけで変わります。ねばりけを切り替えてくらべましょう。',
+      scene: { id: 'earth-volcano-basic', kind: 'earth-volcano', elements: [{ id: 'picture', type: 'picture' }], options: { viscosity: 'medium', rock: 'volcanic' } }, controls: [],
+      prompts: [
+        { id: 'volcano-1', text: 'ねばりけを『弱い』にして、火山の形と岩石の色をたしかめよう。', when: { all: [{ measure: 'viscosity', op: 'is', value: 'weak' }] } },
+        { id: 'volcano-2', text: 'ねばりけを『強い』、岩石を『深成岩』にして、花こう岩を見つけよう。', when: { all: [{ measure: 'viscosity', op: 'is', value: 'strong' }, { measure: 'rock', op: 'is', value: 'plutonic' }] } },
+        { id: 'volcano-3', text: '黒っぽい深成岩（斑れい岩）を見つけよう。', when: { all: [{ measure: 'viscosity', op: 'is', value: 'weak' }, { measure: 'rock', op: 'is', value: 'plutonic' }] } },
+      ] },
+    { id: 'earth-strata', title: '地層のでき方', question: '地層のしま模様は、どうやってできる？', heading: '粒の大きさと、積もる場所をくらべよう',
+      intro: '川が運んだ土砂は、海で積もって地層になります。粒の大きさで、積もる場所がどう変わるかを見ましょう。',
+      scene: { id: 'earth-strata-basic', kind: 'earth-strata', elements: [{ id: 'picture', type: 'picture' }], options: { grain: 'sand', view: 'deposit' } }, controls: [],
+      prompts: [
+        { id: 'strata-1', text: '粒を『泥』にして、積もる場所をたしかめよう。', when: { all: [{ measure: 'grain', op: 'is', value: 'mud' }, { measure: 'view', op: 'is', value: 'deposit' }] } },
+        { id: 'strata-2', text: '見るものを『粒と岩石』にして、れき岩を見つけよう。', when: { all: [{ measure: 'grain', op: 'is', value: 'gravel' }, { measure: 'view', op: 'is', value: 'rock' }] } },
+        { id: 'strata-3', text: '泥がおし固められてできる岩石を見つけよう。', when: { all: [{ measure: 'grain', op: 'is', value: 'mud' }, { measure: 'view', op: 'is', value: 'rock' }] } },
+      ] }
+  );
+
   const order = UNITS.flatMap(unit => unit.boards);
   data.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 
@@ -525,6 +553,22 @@
         id === 'matter-solution' ? matter.solution(measures.sugar, measures.water) :
           id === 'matter-solubility' ? matter.solubility(measures.substance, measures.temperature) : matter.heating(measures.minutes);
       if (!expected || Object.keys(expected).some(key => measures[key] !== expected[key])) return [];
+    }
+    if (id === 'earth-quake') {
+      const expected = matter.quake(measures.distance);
+      if (!expected || Object.keys(expected).some(key => expected[key] !== measures[key])) return [];
+      text('震源からの距離 ' + measures.distance + ' km');
+      text('P 波 ' + measures.pSec + ' 秒後・S 波 ' + measures.sSec + ' 秒後');
+      text('初期微動継続時間 ' + measures.durationSec + ' 秒');
+    }
+    if (id === 'earth-volcano') {
+      text('火山の形 ' + measures.shape); text('噴火 ' + measures.eruption); text('岩石 ' + measures.rockName + '（' + measures.color + '）');
+    }
+    if (id === 'earth-strata') {
+      text('粒 ' + { gravel: 'れき', sand: '砂', mud: '泥' }[measures.grain]);
+      if (measures.view === 'deposit') text('積もる所 ' + measures.place);
+      text('粒の大きさ ' + measures.size);
+      if (measures.view === 'rock') text('堆積岩 ' + measures.rockName);
     }
     if (id === 'matter-density') {
       text('密度 ' + matter.densityText(measures.density100) + ' g/cm³');

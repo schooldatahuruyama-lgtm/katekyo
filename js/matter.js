@@ -35,7 +35,13 @@
     if (!Number.isSafeInteger(n) || n < 0 || n > 1000 || typeof exact !== 'boolean') return null;
     return (exact ? '' : '約 ') + (n % 10 ? tenthsText(n) : String(n / 10));
   }
-  const api = { valid, density, solution, solubility, heating, tenthsText, densityText, percentText };
+  function quake(distance) {
+    const c = config.earth, r = c.distance;
+    if (!Number.isInteger(distance) || distance < r.min || distance > r.max || (distance - r.min) % r.step) return null;
+    const pSec = distance / c.pSpeed, sSec = distance / c.sSpeed;
+    return { distance, pSec, sSec, durationSec: sSec - pSec };
+  }
+  const api = { valid, density, solution, solubility, heating, quake, tenthsText, densityText, percentText };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Hikari = Object.assign(root.Hikari || {}, { matter: api });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

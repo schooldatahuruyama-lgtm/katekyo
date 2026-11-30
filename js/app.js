@@ -25,7 +25,9 @@
   const voiceDataBio2 = node ? require('../content/voice-bio2.js') : root.Hikari.voiceDataBio2;
   const scriptsMatter1 = node ? require('../content/scripts-matter1.js') : root.Hikari.scriptsMatter1;
   const voiceDataMatter1 = node ? require('../content/voice-matter1.js') : root.Hikari.voiceDataMatter1;
-  const content = { matter1: { scripts: scriptsMatter1, voiceData: voiceDataMatter1 }, light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
+  const scriptsEarth1 = node ? require('../content/scripts-earth1.js') : root.Hikari.scriptsEarth1;
+  const voiceDataEarth1 = node ? require('../content/voice-earth1.js') : root.Hikari.voiceDataEarth1;
+  const content = { earth1: { scripts: scriptsEarth1, voiceData: voiceDataEarth1 }, matter1: { scripts: scriptsMatter1, voiceData: voiceDataMatter1 }, light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
     force: { scripts: scriptsForce, voiceData: voiceDataForce }, bio1: { scripts: scriptsBio1, voiceData: voiceDataBio1 },
     bio2: { scripts: scriptsBio2, voiceData: voiceDataBio2 }, life3: { scripts: scriptsLife3, voiceData: voiceDataLife3 }, eco3: { scripts: scriptsEco3, voiceData: voiceDataEco3 } };
   const explain = node ? require('./explain.js') : root.Hikari.explain;
@@ -56,6 +58,9 @@
     'sound-wave': '白い丸で、振幅（上下）と振動数（左右）を変えられるよ。',
     'sound-string': '白い丸で、ことじとはじく強さを動かせるよ。下の切り替えもためそう。',
     'sound-speed': '白い丸で、見る人の位置を変えられるよ。',
+    'earth-quake': '右の白い丸を上下に引くと、震源からの距離を変えられるよ。',
+    'earth-volcano': '下のボタンで、マグマのねばりけと、岩石の種類を切り替えられるよ。',
+    'earth-strata': '下のボタンで、粒と、見るものを切り替えられるよ。',
     'matter-density': '白い丸を左右に引くと体積が、下のボタンで物質が変えられるよ。',
     'matter-solution': '左の白い丸で砂糖の量、右の白い丸で水の量を変えられるよ。',
     'matter-solubility': '白い丸を左右に引くと、水溶液の温度を変えられるよ。',
@@ -476,7 +481,7 @@
       function updateReadoutVisibility() {
         const angleStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
         const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-        const forceToken = { 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
+        const forceToken = { 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
         const first = (board.id.startsWith('bio-') || board.id.startsWith('life-') || board.id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) :
           angleStep >= 0 ? angleStep : labelStep >= 0 ? labelStep : steps.length - 1;
         const hidden = invalidScene || mode === 'start' || (mode === 'explain' && stepIndex < first);

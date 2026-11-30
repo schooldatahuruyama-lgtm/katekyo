@@ -6,7 +6,7 @@ const explain = require('../js/explain.js');
 const scene = require('../js/scene.js');
 const boards = require('../js/boards.js');
 const scripts = { BOARDS: { ...require('../content/scripts-light.js').BOARDS, ...require('../content/scripts-sound.js').BOARDS,
-  ...require('../content/scripts-force.js').BOARDS, ...require('../content/scripts-matter1.js').BOARDS, ...require('../content/scripts-bio1.js').BOARDS, ...require('../content/scripts-bio2.js').BOARDS,
+  ...require('../content/scripts-force.js').BOARDS, ...require('../content/scripts-matter1.js').BOARDS, ...require('../content/scripts-earth1.js').BOARDS, ...require('../content/scripts-bio1.js').BOARDS, ...require('../content/scripts-bio2.js').BOARDS,
   ...require('../content/scripts-life3.js').BOARDS, ...require('../content/scripts-eco3.js').BOARDS } };
 
 function near(a, b) { assert.ok(Math.abs(a - b) < 1e-7, `${a} ≈ ${b}`); }
@@ -228,7 +228,7 @@ for (const { id } of boards.list()) {
     assert.deepEqual({ s, result, handles, steps }, snapshot);
   });
 
-  test(`${id}: 100ms ずつ進めても、表示する parts と進捗は減らない`, () => {
+  test(`${id}: 100ms ずつ進めても、残る図の parts と進捗は減らず、point は今の手だけになる`, () => {
     for (const rate of [.5, 1, 2]) for (const withVoice of [false, true]) {
       const { s, result, handles } = setup(id), steps = scripts.BOARDS[id];
       const tl = explain.buildTimeline(steps, s, result, handles, { rate,
@@ -236,18 +236,45 @@ for (const { id } of boards.list()) {
       let previous = [];
       function check(index, ms) {
         const state = explain.stateAt(tl, index, ms);
-        assert.ok(state.parts.length >= previous.length);
-        state.parts.forEach((part, i) => {
+        assert.ok(state.parts.every(part => part.progress >= 0 && part.progress <= 1));
+        assert.deepEqual(state.parts.filter(part => part.kind === 'point').map(part => part.token),
+          tl.steps[index].parts.filter(part => part.kind === 'point').map(part => part.token));
+        const persistent = state.parts.filter(part => part.kind !== 'point');
+        assert.ok(persistent.length >= previous.length);
+        persistent.forEach((part, i) => {
           assert.ok(part.progress >= 0 && part.progress <= 1);
           if (previous[i]) assert.ok(part.progress >= previous[i].progress);
         });
-        previous = state.parts;
+        previous = persistent;
       }
       for (const step of tl.steps) {
         for (let ms = 0; ms <= step.duration; ms += 100) check(step.index, ms);
         check(step.index, step.duration);
       }
     }
+  });
+}
+
+for (const teacher of require('../content/scripts-light.js').TEACHERS) {
+  test(`火山・先生${teacher.id}: 3・4・7手目の指示は毎回0から進み、済んだ図と文字は残る`, () => {
+    const { s, result, handles } = setup('earth-volcano');
+    const tl = explain.buildTimeline(scripts.BOARDS['earth-volcano'], s, result, handles, {
+      clipSeconds: require('../content/voice-earth1.js').CLIPS['earth-volcano'][teacher.id].map(clip => clip[1]),
+    });
+    const original = structuredClone(tl);
+    for (const index of [2, 3, 6, 3, 2, 6]) {
+      const part = tl.steps[index].parts.find(part => part.token === 'point:controls');
+      for (const progress of [0, .5, 1]) {
+        const state = explain.stateAt(tl, index, part.start + part.duration * progress);
+        assert.deepEqual(state.parts.filter(part => part.kind === 'point'),
+          [{ token: part.token, kind: part.kind, arg: part.arg, items: part.items, progress }]);
+        assert.deepEqual(state.parts.filter(part => part.kind !== 'point'),
+          tl.steps.slice(0, index).flatMap(step => step.parts).filter(part => part.kind !== 'point')
+            .map(({ token, kind, arg, items }) => ({ token, kind, arg, items, progress: 1 })));
+      }
+    }
+    assert.ok(explain.finalState(tl).parts.every(part => part.kind !== 'point' && part.progress === 1));
+    assert.deepEqual(tl, original);
   });
 }
 
@@ -402,6 +429,9 @@ function displayedText(item, result, handles) {
 }
 
 const keyWords = {
+  'earth-quake': [[], ['P 波'], ['S 波'], [], [], [], [], []],
+  'earth-volcano': Array.from({ length: 9 }, () => []),
+  'earth-strata': [[], [], [], ['れき'], ['泥'], ['砂'], [], [], []],
   'matter-density': [[], [], [], [], [], [], [], [], []],
   'matter-solution': [[], [], [], [], [], [], [], []],
   'matter-solubility': [[], [], [], [], [], [], [], [], []],
