@@ -6,7 +6,8 @@ const explain = require('../js/explain.js');
 const scene = require('../js/scene.js');
 const boards = require('../js/boards.js');
 const scripts = { BOARDS: { ...require('../content/scripts-light.js').BOARDS, ...require('../content/scripts-sound.js').BOARDS,
-  ...require('../content/scripts-force.js').BOARDS, ...require('../content/scripts-bio1.js').BOARDS, ...require('../content/scripts-bio2.js').BOARDS } };
+  ...require('../content/scripts-force.js').BOARDS, ...require('../content/scripts-bio1.js').BOARDS, ...require('../content/scripts-bio2.js').BOARDS,
+  ...require('../content/scripts-life3.js').BOARDS } };
 
 function near(a, b) { assert.ok(Math.abs(a - b) < 1e-7, `${a} ≈ ${b}`); }
 function setup(id = 'reflect') {
@@ -17,6 +18,21 @@ function timeline(draws, options = {}, id = 'reflect') {
   const { s, result, handles } = setup(id);
   return explain.buildTimeline(draws.map(draw => ({ draw })), s, result, handles, options);
 }
+
+test('生命の複合ラベルと指示先は、表の全ます・生殖細胞・両親を参照する', () => {
+  for (const [id, key, count] of [['life-heredity', 'gametes', 4], ['life-heredity', 'cells', 8], ['life-generations', 'parents', 2]]) {
+    const s = boards.get(id).scene;
+    for (const widthPx of [279, 700]) {
+      const r = scene.trace(s, { compact: widthPx < 420, widthPx });
+      for (const kind of ['label', 'point']) {
+        const items = explain.resolve(kind + ':' + key, s, r, []).items;
+        assert.equal(items.length, count);
+        assert.equal(new Set(items.map(item => item.ref.key)).size, count);
+        items.forEach(item => checkRef(item, s, r, []));
+      }
+    }
+  }
+});
 
 test('画像の名前・2本の引き出し線・captionのキーを描画参照に直す', () => {
   const s = boards.get('bio-flower').scene; s.options.figure = 'matsu-scale';
@@ -385,6 +401,10 @@ function displayedText(item, result, handles) {
 }
 
 const keyWords = {
+  'life-division': [[], [], [], [], [], [], [], [], []],
+  'life-reproduction': [[], ['受精卵'], [], [], [], [], [], [], []],
+  'life-heredity': [[], [], [], [], [], [], [], [], []],
+  'life-generations': [[], [], [], [], [], [], [], [], []],
   'bio-photosynthesis': [[], [], [], [], [], [], [], [], []],
   'bio-digestion': [[], [], [], [], [], [], [], [], []],
   'bio-circulation': [[], [], [], [], [], [], [], [], []],

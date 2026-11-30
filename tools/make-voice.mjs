@@ -11,6 +11,9 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 && args[i + 1] ? args[i + 1] : def; };
 const BASE = opt('--base', 'http://127.0.0.1:50121'), FFMPEG = opt('--ffmpeg', 'ffmpeg'), FORCE = args.includes('--force');
+// メモリが少ないとき用: --no-encode は合成だけ（wav を残す）。--encode-only は、残っている wav を mp3 に直すだけ（エンジンは要らない）
+const NO_ENCODE = args.includes('--no-encode'), ENCODE_ONLY = args.includes('--encode-only');
+const toMp3 = (wavPath, file) => { execFileSync(FFMPEG, ['-nostdin', '-y', '-loglevel', 'error', '-i', wavPath, '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-ac', '1', '-ar', '24000', '-b:a', '64k', file]); fs.unlinkSync(wavPath); };
 
 // 声の割り当て（VOICEVOX Nemo の話者の名前）と、速さをそろえる倍率（同じ文を読む時間が同じになる値。docs/characters-and-scripts.md 4.2）
 const VOICES = {
@@ -24,6 +27,10 @@ const scripts = createRequire(import.meta.url)(path.join(root, 'content', 'scrip
 const GLOBAL = SET === 'light' ? 'voiceData' : 'voiceData' + SET[0].toUpperCase() + SET.slice(1);
 const outRoot = path.join(root, 'assets', 'audio', SET), manifestPath = path.join(outRoot, 'manifest.json');
 
+if (ENCODE_ONLY) {
+  let n = 0; const walk = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) walk(f); else if (f.endsWith('.wav')) { toMp3(f, f.replace(/\.wav$/, '.mp3')); n++; } } };
+  walk(outRoot); console.log('mp3 に直した: ' + n); process.exit(0);
+}
 const speakers = await (await fetch(BASE + '/speakers')).json();
 const styleId = (name) => { const s = speakers.find((x) => x.name === name); if (!s) throw new Error('話者がありません: ' + name); return s.styles[0].id; };
 const old = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : { clips: {} };
@@ -41,7 +48,8 @@ for (const [board, steps] of Object.entries(scripts.BOARDS)) {
       const hash = crypto.createHash('sha1').update([read, v.speaker, v.speed].join('|')).digest('hex').slice(0, 12);
       const rel = [board, t.id, String(i + 1).padStart(2, '0') + '.mp3'].join('/'), file = path.join(outRoot, rel);
       const before = old.clips && old.clips[board] && old.clips[board][t.id] && old.clips[board][t.id][i];
-      if (!FORCE && before && before.hash === hash && fs.existsSync(file)) { list.push(before); kept++; bytes += fs.statSync(file).size; continue; }
+      const wavKept = file.replace(/\.mp3$/, '.wav');
+      if (!FORCE && before && before.hash === hash && (fs.existsSync(file) || fs.existsSync(wavKept))) { list.push(before); kept++; if (fs.existsSync(file)) bytes += fs.statSync(file).size; continue; }
       const q = await (await fetch(BASE + '/audio_query?speaker=' + id + '&text=' + encodeURIComponent(read), { method: 'POST' })).json();
       // 読みまちがいの点検: 文にある用語の読みがなが、合成の読みがなに入っているか
       const kana = plain(q.kana);
@@ -50,9 +58,8 @@ for (const [board, steps] of Object.entries(scripts.BOARDS)) {
       const wav = Buffer.from(await (await fetch(BASE + '/synthesis?speaker=' + id, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(q) })).arrayBuffer());
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const wavPath = file.replace(/\.mp3$/, '.wav'); fs.writeFileSync(wavPath, wav);
-      execFileSync(FFMPEG, ['-nostdin', '-y', '-loglevel', 'error', '-i', wavPath, '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-ac', '1', '-ar', '24000', '-b:a', '64k', file]);
-      fs.unlinkSync(wavPath);
-      list.push({ file: rel, sec: Math.round((wav.length - 44) / 480) / 100, hash, kana: q.kana }); made++; bytes += fs.statSync(file).size;
+      if (!NO_ENCODE) toMp3(wavPath, file);
+      list.push({ file: rel, sec: Math.round((wav.length - 44) / 480) / 100, hash, kana: q.kana }); made++; if (fs.existsSync(file)) bytes += fs.statSync(file).size;
     }
     manifest.clips[board][t.id] = list;
   }

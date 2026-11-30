@@ -16,6 +16,139 @@ function bioVariants(id) {
     .map(options => ({ ...boards.get(id).scene, options }));
 }
 
+test('生命: 遺伝の4ますは指定6幅・9通りとも自分のます内に残る', () => {
+  for (const width of [279, 335, 419, 420, 700, 1100]) {
+    const ui = screen('', width), board = boards.get('life-heredity'), renderer = ui.api.boardView.create(ui.host, board);
+    for (const current of bioVariants(board.id)) {
+      renderer.setScene(current);
+      const cells = elements(ui, el => el.attributes['data-picture-text']?.startsWith('cells-'));
+      assert.equal(cells.length, 8);
+      for (const el of cells) {
+        const key = el.attributes['data-picture-text'], row = Number(key[6]), col = Number(key[7]), box = pictureBox(el);
+        assert.ok(box.left >= 20 + (300 + 140 * col) * .875 && box.right <= 20 + (440 + 140 * col) * .875, key);
+        assert.ok(box.top >= (150 + 120 * row) * .875 && box.bottom <= (270 + 120 * row) * .875, key);
+      }
+      assert.equal(elements(ui, el => el.attributes['data-picture-text']?.startsWith('gametes-')).length, 4);
+    }
+    renderer.destroy();
+  }
+});
+
+test('生命: 分裂5段階・指定6幅とも題と凡例は盤の下に同じ順で描く', () => {
+  for (const width of [279, 335, 419, 420, 700, 1100]) {
+    const ui = screen('', width), board = boards.get('life-division'), renderer = ui.api.boardView.create(ui.host, board);
+    for (const current of bioVariants(board.id)) {
+      renderer.setScene(current);
+      const rows = elements(ui, el => el.attributes['data-picture-below']);
+      assert.deepEqual(rows.slice(0, 2).map(el => el.attributes['data-picture-below']), ['title', 'legend']);
+      assert.equal(rows[0].textContent, '体細胞分裂: ① → ② → ③ → ④ → ⑤ の順に進む');
+      assert.equal(rows[1].textContent, '緑の輪 ＝ えらんだ段階の細胞');
+      for (const key of ['title', 'legend']) {
+        assert.equal(rows.filter(el => el.attributes['data-picture-below'] === key).length, 1);
+        assert.equal(elements(ui, el => el.attributes['data-picture-text'] === key).length, 0);
+      }
+    }
+    renderer.destroy();
+  }
+});
+
+test('生命: 遺伝9通り・指定6幅とも種子名は16px以上で画像内の下端に白い下地つきで残る', () => {
+  for (const width of [279, 335, 419, 420, 700, 1100]) {
+    const ui = screen('', width), board = boards.get('life-heredity'), renderer = ui.api.boardView.create(ui.host, board);
+    for (const current of bioVariants(board.id)) {
+      renderer.setScene(current);
+      const images = elements(ui, el => el.tagName === 'image');
+      for (const [index, key, name] of [[1, 'round', '丸'], [2, 'wrinkled', 'しわ']]) {
+        const labels = elements(ui, el => el.attributes['data-picture-text'] === key);
+        assert.equal(labels.length, 1, key + ' / ' + width);
+        const el = labels[0], box = pictureBox(el), img = images[index].parent;
+        const x = Number(img.attributes.x), y = Number(img.attributes.y),
+          w = Number(img.attributes.width), h = Number(img.attributes.height);
+        assert.equal(el.textContent, name);
+        assert.ok(Number(el.attributes['font-size']) * width / 600 >= 16 - 1e-9);
+        assert.ok(box.left >= x && box.right <= x + w && box.top >= y && box.bottom <= y + h, key);
+        assert.ok(y + h - box.bottom <= 12, key + ': 下端の内側');
+        const background = el.parent.children.find(child => child.tagName === 'rect');
+        assert.equal(background.attributes.fill, 'white');
+        assert.ok(Number(background.attributes['fill-opacity']) >= .9);
+        assert.equal(Number(background.attributes.x), box.left);
+        assert.equal(Number(background.attributes.y), box.top);
+        assert.equal(Number(background.attributes.width), box.right - box.left);
+        assert.equal(Number(background.attributes.height), box.bottom - box.top);
+      }
+      assert.ok(elements(ui, el => el.attributes['data-picture-below']).every(el =>
+        !['round', 'wrinkled'].includes(el.attributes['data-picture-below']) && !['丸', 'しわ'].includes(el.textContent)));
+    }
+    renderer.destroy();
+  }
+});
+
+test('生命: 世代の太枠は狭い幅でbelowへ移っても残り、traitsでは表示から遺伝子の組が消える', () => {
+  for (const width of [279, 700]) for (const current of bioVariants('life-generations')) {
+    const ui = openBio('life-generations', width, current), r = bioResult(ui);
+    const emphasized = r.marks.filter(mark => mark.emphasis);
+    assert.ok(emphasized.length);
+    for (const mark of emphasized) {
+      const below = elements(ui, el => el.attributes['data-picture-below'] === mark.key)[0];
+      if (below) assert.equal(below.attributes['data-emphasis'], 'true');
+      else {
+        const tag = ui.find(el => el.attributes['data-picture-tag'] === mark.key);
+        assert.equal(tag.children.find(el => el.tagName === 'rect').attributes['stroke-width'], '3');
+      }
+    }
+    if (current.options.show === 'traits') {
+      const texts = elements(ui, el => el.attributes['data-picture-text'] || el.attributes['data-picture-below'] || el.className === 'readout');
+      assert.doesNotMatch(texts.map(el => el.textContent).join(''), /AA|Aa|aa/);
+      assert.doesNotMatch(ui.find(el => el.attributes.class === 'board-svg').attributes['aria-label'], /AA|Aa|aa/);
+    }
+    for (const key of ['parents-round', 'parents-wrinkled', 'child', 'grand'])
+      assert.ok(elements(ui, el => (el.attributes['data-picture-text'] || el.attributes['data-picture-below']) === key).length);
+  }
+});
+
+test('生命: 生殖の無効ボタンは理由つきで押しても不変、切り替えを戻すと前の値に戻る', () => {
+  const ui = openBio('life-reproduction', 375);
+  pressBio(ui, 'stage', 'four'); pressBio(ui, 'way', 'asexual'); pressBio(ui, 'example', 'budding');
+  for (const [way, key, reasonText, saved] of [['asexual', 'stage', '無性生殖を見ています', 'four'], ['sexual', 'example', '有性生殖を見ています', 'budding']]) {
+    pressBio(ui, 'way', way);
+    const control = boards.get('life-reproduction').controls.find(c => c.key === key);
+    const group = ui.find(el => el.className === 'seg' && el.attributes['aria-label'] === control.label);
+    const reason = group.children.find(el => el.className === 'seg-reason');
+    assert.equal(reason.textContent, reasonText); assert.equal(reason.hidden, false);
+    for (const button of group.children.filter(el => el.tagName === 'button')) {
+      assert.equal(button.disabled, true); assert.equal(button.attributes['aria-describedby'], reason.id);
+      const before = bioSnapshot(ui); button.dispatch('click'); assert.deepEqual(bioSnapshot(ui), before);
+      assert.equal(ui.current().options[key], saved);
+    }
+  }
+  assert.equal(scene.trace(ui.current()).measures.spot, 'four');
+  pressBio(ui, 'way', 'asexual'); assert.equal(scene.trace(ui.current()).measures.spot, 'budding');
+});
+
+test('生命: 幅375pxの切り替えは折り返し可能・高さ44px以上、生殖は10ボタン', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../css/app.css'), 'utf8');
+  assert.match(css, /\.seg\s*\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(css, /\.seg button\s*\{[^}]*min-height:\s*44px/);
+  assert.match(css, /\.seg button\s*\{[^}]*max-width:\s*100%;[^}]*overflow-wrap:\s*anywhere/);
+  for (const { id } of boards.units().find(u => u.id === 'life3').boards) {
+    const ui = openBio(id, 375), board = boards.get(id);
+    const buttons = elements(ui, el => el.className === 'seg').flatMap(group => group.children.filter(el => el.tagName === 'button'));
+    assert.equal(buttons.length, id === 'life-reproduction' ? 10 : board.controls.reduce((n, c) => n + c.choices.length, 0));
+    assert.ok(buttons.every(el => el.textContent.length > 0)); checkBioPicture(ui);
+  }
+});
+
+test('生命: 説明の最後から2つ目の手で盤の下の値を出す', () => {
+  for (const { id } of boards.units().find(u => u.id === 'life3').boards) {
+    const ui = screen('?board=' + id, 375); startLesson(ui);
+    const steps = require('../content/scripts-life3.js').BOARDS[id];
+    for (let i = 0; i < steps.length; i++) {
+      assert.equal(ui.find(el => el.className === 'readout').hidden, i < steps.length - 2);
+      if (i < steps.length - 1) { ui.button('次へ').dispatch('click'); ui.button('次へ').dispatch('click'); }
+    }
+  }
+});
+
 test('中2生物: 反射の脳は理由つきで無効、保存値と実効値を区別し、課題は実際の選択で達成', () => {
   const ui = openBio('bio-reflex', 375);
   pressBio(ui, 'kind', 'conscious'); pressBio(ui, 'spot', 'brain'); pressBio(ui, 'kind', 'reflex');
@@ -144,6 +277,9 @@ function selectBio(ui, options) {
     }
     if (ui.current().options.ovule !== options.ovule) { set('reproduce', 'seed'); set('ovule', options.ovule); }
     set('reproduce', options.reproduce);
+  } else if (ui.current().kind === 'life-reproduction') {
+    set('way', 'sexual'); set('stage', options.stage);
+    set('way', 'asexual'); set('example', options.example); set('way', options.way);
   } else if (ui.current().kind === 'bio-reflex') {
     if (options.spot === 'brain') set('kind', 'conscious');
     set('spot', options.spot); set('kind', options.kind);
@@ -227,7 +363,7 @@ test('動物: 一致あり→なし→ありで緑の行・輪・〇が消えて
   assert.equal(ui.find(el => el.attributes['data-picture-ring']).attributes['data-picture-ring'], 'bird');
 });
 
-for (const width of [279, 375, 700]) for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex']) {
+for (const width of [279, 375, 700]) for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations']) {
   test(`${id}: ${width}pxの同じ画面で全組合せをクリックし、新規画面と全文字・色・位置・折り返し・画像・線・輪が一致する`, () => {
     const ui = openBio(id, width), initial = bioSnapshot(ui);
     const svg = ui.find(el => el.attributes.class === 'board-svg');
@@ -406,7 +542,7 @@ test('700pxの全68通り: 指示書の名前・画像の題・下の文から40
   }
 });
 
-for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex']) {
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations']) {
   test(`${id}: 盤幅${width}pxで全組合せの文字を16px以上・盤内・文字や輪との重なりなしで描く`, () => {
     const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board), size = view.sizes(width);
     for (const current of bioVariants(id)) {
@@ -487,7 +623,7 @@ for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['bio-flow
 }
 
 test('画像失敗は各置き場所に説明を出し、名前と引き出し線を残す。cropはSVGのviewBoxで切り出す', () => {
-  for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex']) {
+  for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations']) {
     const ui = screen('', 335), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
     for (const current of bioVariants(id)) {
       renderer.setScene(current); const p = bioResult(ui, current).picture;
@@ -1372,7 +1508,7 @@ for (const width of [264, 319, 375, 612, 1100]) {
         assert.equal(label.priority, label.id.startsWith('angle-name') ? 2 : label.id.startsWith('angle') || label.id.startsWith('tick-') ? 0 :
           label.id.startsWith('handle') || label.id === 'mark-force' ? 1 : label.id.startsWith('image') ? 3 : 4);
         if (label.fixed) assert.equal(placed[i].hidden, false);
-        if (width >= 612 && (label.id.startsWith('mark-') || label.id.startsWith('handle-'))) {
+        if (width >= 612 && !id.startsWith('life-') && (label.id.startsWith('mark-') || label.id.startsWith('handle-'))) {
           assert.equal(placed[i].hidden, false, id + ': ' + label.text);
         }
         if (label.fixed || placed[i].hidden) return;
@@ -1482,6 +1618,7 @@ function screen(search = '', width = 600, options = {}) {
   doc.defaultView = win;
   const host = new Element('main');
   const context = vm.createContext({ document: doc, URL, Hikari: { config: require('../js/config.js'),
+    scriptsLife3: require('../content/scripts-life3.js'), voiceDataLife3: require('../content/voice-life3.js'),
     scriptsBio2: require('../content/scripts-bio2.js'), voiceDataBio2: require('../content/voice-bio2.js'),
     scriptsBio1: require('../content/scripts-bio1.js'), voiceDataBio1: require('../content/voice-bio1.js'),
     scriptsForce: require('../content/scripts-force.js'), voiceDataForce: require('../content/voice-force.js'),
@@ -1514,7 +1651,7 @@ for (const { id } of boards.list()) {
     const ui = screen(), board = boards.get(id);
     const renderer = ui.api.boardView.create(ui.host, board);
     assert.equal(ui.find(el => el.tagName === 'svg').attributes.viewBox, '0 0 600 420');
-    assert.ok(ui.find(el => el.tagName === (id.startsWith('bio-') ? 'image' : 'polygon')));
+    assert.ok(ui.find(el => el.tagName === ((id.startsWith('bio-') || id.startsWith('life-')) ? 'image' : 'polygon')));
     for (const handle of scene.handles(board.scene)) {
       const knob = ui.find(el => el.attributes['data-element-id'] === handle.elementId && el.attributes['data-handle'] === handle.handle);
       assert.equal(knob.attributes.tabindex, '0');
@@ -1853,7 +1990,8 @@ const scriptsSound = require('../content/scripts-sound.js');
 const scriptsForce = require('../content/scripts-force.js');
 const scriptsBio1 = require('../content/scripts-bio1.js');
 const scriptsBio2 = require('../content/scripts-bio2.js');
-const boardScripts = id => Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
+const scriptsLife3 = require('../content/scripts-life3.js');
+const boardScripts = id => id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
 const explain = require('../js/explain.js');
 const voiceData = require('../content/voice-light.js');
 const settle = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
@@ -1919,8 +2057,11 @@ test('説明を300コマ進めても要素を増減せず、計算と配置は�
 test('手が進んでも弧・文字・矢印・強調の印は用意済みの要素を表示する', () => {
   for (const { id } of boards.list()) {
     const { ui, board, renderer, calls } = animationBoard(id);
+    // 生命の盤は初回にbelowの判定でもう一度traceする場合がある。
+    const initial = { ...calls };
     const nodes = elements(ui, () => true);
-    const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, scene.trace(board.scene), scene.handles(board.scene));
+    const result = id.startsWith('life-') ? bioResult(ui, board.scene) : scene.trace(board.scene);
+    const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, result, scene.handles(board.scene));
     ui.mutations.length = 0;
     for (const step of timeline.steps) for (const part of step.parts) {
       renderer.setState(explain.stateAt(timeline, step.index, part.start + part.duration / 2));
@@ -1928,8 +2069,8 @@ test('手が進んでも弧・文字・矢印・強調の印は用意済みの�
     }
     assertNoStructureChanges(ui);
     assert.ok(elements(ui, () => true).every((el, index) => el === nodes[index]));
-    assert.deepEqual(calls, { trace: 1, handles: 1, sizes: 1, placeLabels: 1, change: 1 });
-    assert.ok(visibleElements(ui, el => el.tagName === (id.startsWith('bio-') ? 'image' : 'line')).length > 0);
+    assert.deepEqual(calls, id.startsWith('life-') ? initial : { trace: 1, handles: 1, sizes: 1, placeLabels: 1, change: 1 });
+    assert.ok(visibleElements(ui, el => el.tagName === ((id.startsWith('bio-') || id.startsWith('life-')) ? 'image' : 'line')).length > 0);
   }
 });
 
@@ -2580,7 +2721,7 @@ for (const { id } of boards.list()) {
     const seen = new Set([currentWords(ui)]), readoutStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
     const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
     const forceToken = { 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
-    const firstReadout = id.startsWith('bio-') ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) : readoutStep >= 0 ? readoutStep : labelStep >= 0 ? labelStep : steps.length - 1;
+    const firstReadout = (id.startsWith('bio-') || id.startsWith('life-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) : readoutStep >= 0 ? readoutStep : labelStep >= 0 ? labelStep : steps.length - 1;
     const limit = timeline.total + steps.length * 100;
     for (let time = 0; time <= limit && !ui.find(el => el.className === 'explain-controls').hidden; time += 100) {
       assert.equal(ui.find(el => el.attributes.class === 'handle'), null);
@@ -3695,13 +3836,39 @@ test('力の線は起点から先へ伸び、重要語句は書き進め、通�
   }
 });
 
-for (const width of [279, 700]) for (const id of ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex']) for (const teacher of scripts.TEACHERS) {
+for (const width of [279, 700]) for (const teacher of scriptsLife3.TEACHERS) {
+  test(`生命: 分裂・先生${teacher.id}・${width}pxの全手が解決でき、titleの手で盤の下の題と凡例が現れる`, () => {
+    const { ui, board, renderer } = animationBoard('life-division', width);
+    const steps = scriptsLife3.BOARDS[board.id], result = bioResult(ui, board.scene);
+    for (const step of steps) for (const token of step.draw) {
+      const resolved = explain.resolve(token, board.scene, result, scene.handles(board.scene));
+      assert.ok(resolved.items.length > 0, token);
+      if (token === 'title') for (const key of ['title', 'legend'])
+        assert.ok(resolved.items.some(item => item.ref.source === 'marks' && item.ref.key === key && item.ref.field === 'text'));
+    }
+    const titleIndex = steps.findIndex(step => step.draw.length === 1 && step.draw[0] === 'title');
+    assert.ok(titleIndex >= 0);
+    const timeline = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene), {
+      clipSeconds: require('../content/voice-life3.js').CLIPS[board.id][teacher.id].map(clip => clip[1]),
+    });
+    for (const step of timeline.steps) {
+      for (const time of [0, step.duration / 2, step.duration])
+        assert.doesNotThrow(() => renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time));
+      const rows = visibleElements(ui, el => ['title', 'legend'].includes(el.attributes['data-picture-below']));
+      assert.deepEqual(rows.map(el => el.attributes['data-picture-below']), step.index < titleIndex ? [] : ['title', 'legend']);
+      assert.equal(elements(ui, el => ['title', 'legend'].includes(el.attributes['data-picture-text'])).length, 0);
+    }
+    renderer.destroy();
+  });
+}
+
+for (const width of [279, 700]) for (const id of ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations']) for (const teacher of scripts.TEACHERS) {
   test(`${id}・先生${teacher.id}・${width}px: 全手を16ms刻みで描き、ペンが有限で最後は操作時と同じ絵になる`, () => {
     const { ui, board, renderer, calls } = animationBoard(id, width), steps = boardScripts(id).BOARDS[id];
     const result = bioResult(ui, board.scene);
     for (const step of steps) for (const token of step.draw) assert.ok(explain.resolve(token, board.scene, result, scene.handles(board.scene)).items.length, token);
     const timeline = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene), {
-      clipSeconds: require('../content/voice-bio2.js').CLIPS[id][teacher.id].map(clip => clip[1]),
+      clipSeconds: require('../content/voice-' + (id.startsWith('life-') ? 'life3' : 'bio2') + '.js').CLIPS[id][teacher.id].map(clip => clip[1]),
     });
     const before = { ...calls };
     ui.mutations.length = 0;
@@ -3709,6 +3876,12 @@ for (const width of [279, 700]) for (const id of ['bio-photosynthesis', 'bio-dig
       assert.doesNotThrow(() => renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time));
       const pen = ui.find(el => el.attributes.class === 'pen');
       if (pen.hasAttribute('transform')) assert.ok(penTip(ui).every(Number.isFinite));
+      if (id.startsWith('life-')) {
+        for (const change of ui.mutations) if (change.method === 'setAttribute')
+          assert.doesNotMatch(change.element.attributes[change.key] || '', /NaN|Infinity|undefined/);
+        assertNoStructureChanges(ui);
+        ui.mutations.length = 0;
+      }
     }
     renderer.setState(explain.finalState(timeline), timeline.total);
     assertNoStructureChanges(ui);

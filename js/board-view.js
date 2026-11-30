@@ -34,7 +34,7 @@
         labels.push({ id: 'mark-' + mark.key, text: mark.text, lines, x: mark.x, y: mark.y, anchor: mark.anchor,
           fontSize, priority: 4, textLength: Math.max(...lines.map(t => math.pictureTextWidth(t, fontSize))),
           bounds: mark.bounds, maxRows: mark.maxRows || 2,
-          color: pictureColor(mark.tone), bold: mark.key === 'title', picture: true, tag, preferOwn: true, searchBoard: true });
+          color: pictureColor(mark.tone), bold: mark.key === 'title' || mark.emphasis, emphasis: mark.emphasis, picture: true, tag, preferOwn: true, searchBoard: true });
       });
       return { labels, obstacles };
     }
@@ -613,6 +613,7 @@
         result.picture.below.forEach(row => {
           const el = doc.createElement('p');
           el.setAttribute('data-picture-below', row.key); el.setAttribute('data-tone', row.tone);
+          if (row.emphasis) el.setAttribute('data-emphasis', 'true');
           below.appendChild(el);
           const keys = row.keys ? [...row.keys, ...(row.key === 'order' ? [row.key] : [])] : [row.key];
           animate(el, keys.map(key => key.startsWith('reason:') ? { source: 'options', key: key.slice(7) } :
@@ -841,7 +842,7 @@
         if (label.tag) {
           const box = math.labelBox({ ...label, ...place });
           svgNode('rect', { x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top,
-            rx: 4, fill: 'white', 'fill-opacity': .94, stroke: label.color, 'stroke-width': 1 }, labelGroup);
+            rx: 4, fill: 'white', 'fill-opacity': .94, stroke: label.emphasis ? C.green : label.color, 'stroke-width': label.emphasis ? 3 : 1 }, labelGroup);
           animate(labelGroup, textRefs(label));
         }
         const el = svgNode('text', { x: place.x, y: place.y, 'text-anchor': place.anchor, fill: label.color,

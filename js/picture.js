@@ -3,7 +3,21 @@
   'use strict';
   const config = typeof module === 'object' && module.exports ? require('./config.js') : root.Hikari.config;
   const L = config.picture;
+  const divisionNames = ['① 分裂の前', '② 染色体が現れる', '③ 中央にならぶ', '④ 両はしに分かれる', '⑤ 2 つの細胞になる'];
+  const divisionStates = ['染色体が複製される（まだ見えない）', 'ひものような染色体が見えてくる', '染色体が細胞の中央にならぶ',
+    '染色体が分かれて、両はしへ動く', 'しきりができて、2 つの細胞になる'];
+  const reproductionNames = { egg: '受精卵', two: '2 細胞', four: '4 細胞', many: '多くの細胞', tadpole: 'おたまじゃくし',
+    division: 'ゾウリムシ（分裂）', budding: 'ヒドラ（出芽）', vegetative: 'ジャガイモ（栄養生殖）' };
+  function trait(genes) { return genes.includes('A') ? '丸' : 'しわ'; }
+  function offspringRatio(round) { return round === 4 ? 'すべて丸' : round === 0 ? 'すべてしわ' : '丸：しわ ＝ ' + (round === 2 ? '1：1' : '3：1'); }
   const choices = {
+    'life-division': { stage: ['段階', ['s1', '①'], ['s2', '②'], ['s3', '③'], ['s4', '④'], ['s5', '⑤']] },
+    'life-reproduction': { way: ['ふえ方', ['sexual', '有性生殖'], ['asexual', '無性生殖']],
+      stage: ['育つ順', ['egg', '受精卵'], ['two', '2 細胞'], ['four', '4 細胞'], ['many', '多くの細胞'], ['tadpole', 'おたまじゃくし']],
+      example: ['無性生殖の例', ['division', '分裂'], ['budding', '出芽'], ['vegetative', '栄養生殖']] },
+    'life-heredity': { p1: ['親 1', ['AA', 'AA'], ['Aa', 'Aa'], ['aa', 'aa']], p2: ['親 2', ['AA', 'AA'], ['Aa', 'Aa'], ['aa', 'aa']] },
+    'life-generations': { generation: ['世代', ['parent', '親'], ['child', '子'], ['grand', '孫']],
+      show: ['表示', ['traits', '形質だけ'], ['genes', '遺伝子の組も']] },
     'bio-photosynthesis': { light: ['光', ['on', '当たる所'], ['off', 'はくでおおった所']],
       part: ['葉の部分', ['green', '緑色の部分'], ['white', 'ふ（白い部分）']] },
     'bio-digestion': { nutrient: ['栄養分', ['starch', 'デンプン'], ['protein', 'タンパク質'], ['fat', '脂肪']],
@@ -36,7 +50,9 @@
     moss: ['コケ植物', 'ゼニゴケ・スギゴケ', '根・茎・葉の区別がない。胞子でふえる'],
   };
   function description(picture) {
-    const names = { 'plants-1-c2.jpg': 'アブラナの花をたてに切った図', 'plants-1-c1.jpg': 'アブラナの花を外側から分けてならべた図',
+    const names = { 'life-1-c1.jpg': '染色したタマネギの根の先の細胞と分裂の5段階', 'life-2-c3.jpg': 'カエルの受精卵からおたまじゃくしまでの発生',
+      'life-2-c1.jpg': 'ゾウリムシの分裂、ヒドラの出芽、ジャガイモの栄養生殖', 'life-3-c1.jpg': 'エンドウの丸い種子としわの種子', 'punnett.svg': '親の生殖細胞と子の遺伝子の組を示す表',
+      'plants-1-c2.jpg': 'アブラナの花をたてに切った図', 'plants-1-c1.jpg': 'アブラナの花を外側から分けてならべた図',
       'plants-2-c2.jpg': '雌花・雄花・まつかさのあるマツの枝', 'plants-2-r1.jpg': 'マツの雌花と雄花のりん片',
       'plants-3-c1.jpg': '双子葉類と単子葉類の芽ばえ', 'plants-3-c2.jpg': '網状脈と平行脈の葉', 'plants-3-c3.jpg': '主根と側根、ひげ根',
       'plants-4-c1.jpg': 'シダ植物の葉・地下茎・根', 'plants-4-c2.jpg': 'コケ植物の雌株と雄株',
@@ -62,6 +78,10 @@
         if (options.reproduce === 'seed' && key === 'organs') reason = '種子でふえる植物には、根・茎・葉の区別があります';
         if (options.reproduce === 'seed' && options.ovule === 'naked' && key === 'cotyledon') reason = '子葉の数で分けるのは、被子植物です';
       }
+      if (kind === 'life-reproduction') {
+        if (options.way === 'sexual' && key === 'example') reason = '有性生殖を見ています';
+        if (options.way === 'asexual' && key === 'stage') reason = '無性生殖を見ています';
+      }
       const brainDisabled = kind === 'bio-reflex' && options.kind === 'reflex' && key === 'spot';
       return { key, label, choices: values.map(([value, label]) => ({ value, label,
         ...(brainDisabled && value === 'brain' ? { enabled: false } : {}) })), enabled: !reason,
@@ -76,7 +96,7 @@
     const compact = layout?.compact === true;
     const o = scene.options, p = { kind: scene.kind, compact, images: [], pins: [], tags: [], rings: [], texts: [], below: [] };
     function image(file, box, crop = null) {
-      const unit = ['bio-flower', 'bio-plants', 'bio-animals'].includes(scene.kind) ? 'bio1' : 'bio2';
+      const unit = scene.kind.startsWith('life-') ? 'life3' : ['bio-flower', 'bio-plants', 'bio-animals'].includes(scene.kind) ? 'bio1' : 'bio2';
       const item = { key: 'panel:' + (p.images.length + 1), src: 'assets/images/' + unit + '/' + file, ...box, crop };
       p.images.push(item); return item;
     }
@@ -102,7 +122,69 @@
     function organ(img, key, name, tx, ty, x, y, tone = 'ink') {
       tag(key, name, x, y, tone); pin(key, img, tx, ty);
     }
-    if (scene.kind === 'bio-photosynthesis') {
+    if (scene.kind === 'life-division') {
+      const img = image('life-1-c1.jpg', L.full), order = Number(o.stage.slice(1));
+      result.measures = { stage: o.stage, order, cells: order === 5 ? 2 : 1 };
+      [[300, 72, 44], [346, 364, 392], [294, 216, 216], [374, 132, 116], [374, 284, 290]].forEach(([x, y, height], i) => {
+        const key = 's' + (i + 1), tone = key === o.stage ? 'green' : 'gray';
+        organ(img, key, divisionNames[i], x, y, 580, height * .875, tone);
+        p.tags.at(-1).anchor = 'end';
+        if (key === o.stage) ring(key, img, x, y, 50, tone);
+      });
+      text('title', '体細胞分裂: ① → ② → ③ → ④ → ⑤ の順に進む', 300, 24, 'ink', 19, 'middle');
+      text('legend', '緑の輪 ＝ えらんだ段階の細胞', 300, 408, 'gray', 19, 'middle');
+    } else if (scene.kind === 'life-reproduction') {
+      const sexual = o.way === 'sexual', spot = sexual ? o.stage : o.example;
+      result.measures = { way: o.way, spot, genes: sexual ? 'half-from-each' : 'same-as-parent' };
+      const img = image(sexual ? 'life-2-c3.jpg' : 'life-2-c1.jpg', L.full);
+      const rows = sexual ? [['egg', 104, 110, 224], ['two', 316, 110, 224], ['four', 534, 110, 224],
+        ['many', 168, 350, 464], ['tadpole', 462, 350, 464]] :
+        [['division', 110, 165, 320], ['budding', 315, 160, 320], ['vegetative', 530, 190, 320]];
+      rows.forEach(([key, x, y, labelY]) => {
+        const at = point(img, x, labelY);
+        tag(key, reproductionNames[key], at.x, at.y, key === spot ? 'green' : 'ink');
+        if (key === spot) ring(key, img, x, y, 90, 'green');
+      });
+      text('title', sexual ? '有性生殖: 受精卵が細胞分裂をくり返して育つ（発生）' :
+        '無性生殖: 受精をしないで、親の体の一部から子ができる', 300, 24, 'ink', 19, 'middle');
+    } else if (scene.kind === 'life-heredity') {
+      const img = image('punnett.svg', L.full), counts = { AA: 0, Aa: 0, aa: 0 };
+      image('life-3-c1.jpg', { x: 20, y: 120, width: 150, height: 126 }, { x: 20, y: 50, width: 280, height: 235 });
+      image('life-3-c1.jpg', { x: 20, y: 270, width: 150, height: 126 }, { x: 340, y: 50, width: 280, height: 235 });
+      tag('round', '丸', 95, 260, 'green'); tag('wrinkled', 'しわ', 95, 410, 'orange');
+      text('title', 'A ＝ 丸にする遺伝子（顕性）／a ＝ しわにする遺伝子（潜性）', 300, 24, 'ink', 19, 'middle');
+      text('parents', '親 1: ' + o.p1 + '（' + trait(o.p1) + '）／親 2: ' + o.p2 + '（' + trait(o.p2) + '）', 190, 62);
+      [[o.p2[0], 370, 120], [o.p2[1], 510, 120], [o.p1[0], 250, 210], [o.p1[1], 250, 330]].forEach(([gene, x, y], i) => {
+        const at = point(img, x, y); tag('gametes-' + i, gene, at.x, at.y);
+      });
+      for (let row = 0; row < 2; row++) for (let col = 0; col < 2; col++) {
+        const genes = [o.p1[row], o.p2[col]].sort().join(''), at = point(img, 370 + col * 140, 210 + row * 120);
+        counts[genes]++;
+        tag('cells-' + row + col + '-genes', genes, at.x, at.y - 19);
+        tag('cells-' + row + col + '-trait', trait(genes), at.x, at.y + 22, genes === 'aa' ? 'orange' : 'green');
+      }
+      const round = counts.AA + counts.Aa, wrinkled = counts.aa;
+      result.measures = { ...o, counts, round, wrinkled };
+      text('summary', round === 0 || round === 4 ? '子: ' + offspringRatio(round) :
+        '子: 丸 ' + round + '・しわ ' + wrinkled + ' → ' + offspringRatio(round), 370, 382, 'ink', 19, 'middle');
+    } else if (scene.kind === 'life-generations') {
+      image('life-3-c1.jpg', { x: 150, y: 12, width: 300, height: 132 }, { x: 0, y: 30, width: 640, height: 280 });
+      const genes = o.show === 'genes', generation = o.generation;
+      const values = { parent: [1, 1, 'AA と aa'], child: [1, 0, 'すべて Aa'], grand: [3, 1, 'AA：Aa：aa ＝ 1：2：1'] }[generation];
+      result.measures = { ...o, round: values[0], wrinkled: values[1], genes: values[2] };
+      tag('parents-round', '親: 丸' + (genes ? '（AA）' : ''), 195, 168, 'green');
+      tag('parents-wrinkled', '親: しわ' + (genes ? '（aa）' : ''), 405, 168, 'orange');
+      text('cross', '↓ かけ合わせる', 300, 208, 'ink', 19, 'middle');
+      tag('child', '子: すべて丸' + (genes ? '（Aa）' : ''), 300, 252);
+      text('self', '↓ 子どうしをかけ合わせる（自家受粉）', 300, 298, 'ink', 19, 'middle');
+      tag('grand', '孫: 丸 3：しわ 1' + (genes ? '（AA 1・Aa 2・aa 1）' : ''), 300, 356);
+      p.tags.forEach(mark => {
+        mark.emphasis = (mark.key.startsWith('parents-') ? 'parent' : mark.key) === generation;
+        if (!mark.key.startsWith('parents-')) mark.tone = mark.emphasis ? 'green' : 'ink';
+      });
+      text('title', { parent: '親: 丸の純系と、しわの純系', child: '子: しわは現れない' + (genes ? '（遺伝子 a はかくれている）' : ''),
+        grand: '孫: かくれていたしわが、また現れる' }[generation], 300, 24, 'ink', 19, 'middle');
+    } else if (scene.kind === 'bio-photosynthesis') {
       const starch = o.light === 'on' && o.part === 'green';
       const reason = starch ? null : o.light === 'off' ? o.part === 'white' ? 'both' : 'no-light' : 'no-chloroplast';
       result.measures = { ...o, starch, reason };
@@ -265,6 +347,37 @@
     const bound = (mark, x, y, width, height, maxRows) => Object.assign(mark, {
       bounds: { x, y, width, height }, ...(maxRows ? { maxRows } : {}),
     });
+    if (scene.kind.startsWith('life-')) {
+      p.texts.forEach(mark => bound(mark, 20, Math.max(0, mark.y - 25), 560, Math.min(48, 445 - mark.y), 2));
+      if (scene.kind === 'life-division') p.tags.forEach(mark => bound(mark, 365, Math.max(30, mark.y - 26), 215, 65, 2));
+      if (scene.kind === 'life-reproduction') p.tags.forEach(mark => {
+        const sexual = o.way === 'sexual', bottom = ['many', 'tadpole'].includes(mark.key), width = bottom ? 250 : 178;
+        bound(mark, Math.max(20, Math.min(580 - width, mark.x - width / 2)), sexual ? bottom ? 375 : 175 : 255,
+          width, sexual ? bottom ? 45 : 60 : 110, 2);
+      });
+      if (scene.kind === 'life-heredity') {
+        p.tags.forEach(mark => {
+          if (mark.key.startsWith('cells-')) {
+            const row = Number(mark.key[6]), col = Number(mark.key[7]);
+            bound(mark, 20 + (300 + col * 140) * .875 + 3, (150 + row * 120) * .875 +
+              (mark.key.endsWith('genes') ? 3 : 54), 116.5, 48, 1);
+          } else if (mark.key.startsWith('gametes-')) {
+            const i = Number(mark.key.slice(-1));
+            bound(mark, i < 2 ? 20 + (300 + i * 140) * .875 + 3 : 198, i < 2 ? 81 : (150 + (i - 2) * 120) * .875,
+              i < 2 ? 116.5 : 82, i < 2 ? 48 : 105, 1);
+          } else {
+            // 種子名は画像の下端の内側に重ね、狭い幅でも文字の高さを確保する。
+            const img = p.images[mark.key === 'round' ? 1 : 2];
+            mark.x = img.x + img.width / 2; mark.y = img.y + img.height - 12;
+            bound(mark, img.x + 4, img.y + img.height - 60, img.width - 8, 56, 1);
+          }
+        });
+        bound(p.texts.find(m => m.key === 'summary'), 190, 345, 390, 75, 2);
+      }
+      if (scene.kind === 'life-generations') p.tags.forEach(mark => bound(mark,
+        mark.key.startsWith('parents-') ? mark.x - 100 : 20, mark.y - 29,
+        mark.key.startsWith('parents-') ? 200 : 560, 58, 2));
+    }
     if (p.images[0].src.includes('/bio2/')) {
       // 題と凡例は上下の帯、引き出し線のない名前は指す相手の近くに置く。
       p.texts.forEach(mark => bound(mark, 20, mark.key === 'title' ? 0 : mark.y - 24, 560,
@@ -306,8 +419,10 @@
       }
     }
     const marks = [...p.tags, ...p.texts];
-    function below(mark) { p.below.push({ key: mark.key, text: mark.text, tone: mark.tone }); }
-    if (p.images[0].src.includes('/bio2/')) {
+    function below(mark) { p.below.push({ key: mark.key, text: mark.text, tone: mark.tone, ...(mark.emphasis ? { emphasis: true } : {}) }); }
+    // 分裂の題と凡例は、段階や幅によらずこの順で盤の下に置く。
+    if (scene.kind === 'life-division') p.texts.forEach(below);
+    else if (p.images[0].src.includes('/bio2/') || scene.kind.startsWith('life-')) {
       const width = Number.isFinite(layout?.widthPx) && layout.widthPx > 0 ? layout.widthPx : compact ? 279 : 700;
       const font = Math.max(19, config.minTextPx * config.width / width);
       p.texts.filter(mark => Array.from(mark.text).reduce((n, c) => n + (/^[\x20-\x7e]$/.test(c) ? .6 : 1), 0) * font > 560)
@@ -360,7 +475,7 @@
     // 台本の参照は配置によらず同じキーを使う。
     result.marks.push(...marks);
   }
-  const api = { isKind, validOptions, controls, trace, plantGroup, animals, plants };
+  const api = { isKind, validOptions, controls, trace, plantGroup, animals, plants, divisionNames, divisionStates, reproductionNames, offspringRatio };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Hikari = Object.assign(root.Hikari || {}, { picture: api });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
