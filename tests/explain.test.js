@@ -7,7 +7,7 @@ const scene = require('../js/scene.js');
 const boards = require('../js/boards.js');
 const scripts = { BOARDS: { ...require('../content/scripts-light.js').BOARDS, ...require('../content/scripts-sound.js').BOARDS,
   ...require('../content/scripts-force.js').BOARDS, ...require('../content/scripts-bio1.js').BOARDS, ...require('../content/scripts-bio2.js').BOARDS,
-  ...require('../content/scripts-life3.js').BOARDS } };
+  ...require('../content/scripts-life3.js').BOARDS, ...require('../content/scripts-eco3.js').BOARDS } };
 
 function near(a, b) { assert.ok(Math.abs(a - b) < 1e-7, `${a} ≈ ${b}`); }
 function setup(id = 'reflect') {
@@ -401,6 +401,8 @@ function displayedText(item, result, handles) {
 }
 
 const keyWords = {
+  'eco-pyramid': [[], [], [], [], [], [], [], [], []],
+  'eco-carbon': [[], [], [], [], [], [], [], [], []],
   'life-division': [[], [], [], [], [], [], [], [], []],
   'life-reproduction': [[], ['受精卵'], [], [], [], [], [], [], []],
   'life-heredity': [[], [], [], [], [], [], [], [], []],

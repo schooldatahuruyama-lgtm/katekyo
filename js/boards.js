@@ -15,6 +15,7 @@
     { id: 'bio1', title: '中 1 生物の観察と分類', teacher: 'E', boards: ['bio-flower', 'bio-plants', 'bio-animals'] },
     { id: 'bio2', title: '中 2 生物の体のつくりとはたらき', teacher: 'E', boards: ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex'] },
     { id: 'life3', title: '中 3 生命の連続性', teacher: 'E', boards: ['life-division', 'life-reproduction', 'life-heredity', 'life-generations'] },
+    { id: 'eco3', title: '中 3 自然と人間', teacher: 'E', boards: ['eco-pyramid', 'eco-carbon'] },
   ];
 
   function record(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
@@ -348,6 +349,27 @@
       ] }
   );
 
+  data.push(
+    { id: 'eco-pyramid', title: '数量のつり合い', question: 'ある生物がふえると、ほかの生物はどうなる？', heading: '数量の変化が伝わるようすを見よう',
+      intro: '生物どうしは、食べる・食べられるの関係でつながっています。ある生物の数量が変わると、ほかの生物にどう伝わるかを見ましょう。',
+      scene: { id: 'eco-pyramid-basic', kind: 'eco-pyramid', elements: [{ id: 'picture', type: 'picture' }], options: { event: 'herb', stage: 's1' } }, controls: [],
+      prompts: [
+        { id: 'pyramid-next', text: '時間を『2』に進めて、植物と肉食動物の変化を見よう。', when: { all: [
+          { measure: 'event', op: 'is', value: 'herb' }, { measure: 'stage', op: 'is', value: 's2' },
+        ] } },
+        prompt('pyramid-return', '時間を『4』まで進めて、もとの数量にもどるのを見よう。', 'stage', 'is', 's4'),
+        prompt('pyramid-carn', '出来事を『肉食動物がへった』にして、変化の伝わり方をくらべよう。', 'event', 'is', 'carn'),
+      ] },
+    { id: 'eco-carbon', title: '炭素の循環', question: '炭素は、自然の中をどうめぐる？', heading: '炭素のめぐり方をたどろう',
+      intro: '炭素は、光合成・呼吸・食べる・分解のはたらきで、生物と大気の間をめぐっています。はたらきを 1 つずつたどりましょう。',
+      scene: { id: 'eco-carbon-basic', kind: 'eco-carbon', elements: [{ id: 'picture', type: 'picture' }], options: { mode: 'photosynthesis' } }, controls: [],
+      prompts: [
+        prompt('carbon-respiration', 'はたらきを『呼吸』にして、二酸化炭素を出す生物をたしかめよう。', 'mode', 'is', 'respiration'),
+        prompt('carbon-decompose', 'はたらきを『分解』にして、分解者に移る炭素を見よう。', 'mode', 'is', 'decompose'),
+        prompt('carbon-all', '『すべて』にして、炭素がめぐるようすを見よう。', 'mode', 'is', 'all'),
+      ] }
+  );
+
   function list() {
     return UNITS.flatMap(unit => unit.boards.map(id => data.find(board => board.id === id)).filter(Boolean)
       .map(({ id, title, question }) => ({ id, title, question, unit: unit.id })));
@@ -450,6 +472,14 @@
       return Number.isFinite(result) ? result : null;
     }
     const elements = currentScene?.elements || [];
+    if (id === 'eco-pyramid' && record(measures.changed)) {
+      [['plant', '植物'], ['herb', '草食動物'], ['carn', '肉食動物']].forEach(([key, name]) =>
+        text(name + ' ' + measures[key] + (measures.changed[key] === 'same' ? '' : measures.changed[key] === 'up' ? '（ふえた）' : '（へった）')));
+    }
+    if (id === 'eco-carbon' && Object.hasOwn(picture.carbonModes, measures.mode)) {
+      const mode = picture.carbonModes[measures.mode];
+      text('はたらき ' + mode[0]); text('炭素の動き ' + measures.from + ' → ' + measures.to); text(mode[5]);
+    }
     if (id === 'life-division' && Number.isInteger(measures.order) && measures.order >= 1 && measures.order <= 5) {
       text('段階 ' + picture.divisionNames[measures.order - 1]);
       text('ようす ' + picture.divisionStates[measures.order - 1]); text('細胞の数 ' + measures.cells + ' 個');

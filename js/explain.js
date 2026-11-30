@@ -13,10 +13,10 @@
     el: ELEMENTS,
     ray: ['edge', 'incident', 'reflected', 'refracted', 'to-mirror', 'to-eye', 'extension',
       'to-lens', 'to-focus', 'beyond-focus', 'ray1', 'ray2', 'ray3', 'light'],
-    angle: ['in', 'out'], point: ['s1', 's2', 's3', 's4', 's5', 'egg', 'two', 'four', 'many', 'tadpole', 'parents', 'gametes', 'cells', 'summary', 'child', 'grand', 'fu', 'foil', 'iodine', 'under', 'result', 'mouth', 'esophagus', 'stomach', 'liver', 'gall', 'pancreas', 'small', 'large', 'villus', 'capillary', 'lymph', 'wall', 'ra', 'rv', 'la', 'lv', 'vena', 'pa', 'pv', 'aorta', 'skin', 'sensory', 'spinal', 'brain', 'motor', 'muscle', ...ELEMENTS, 'focus', 'controls', 'wave', 'distance', 'graph', 'force', 'pulls', 'state',
+    angle: ['in', 'out'], point: ['chain', 'bars', 'air', 'photosynthesis', 'eat', 'respiration', 'decompose', 's1', 's2', 's3', 's4', 's5', 'egg', 'two', 'four', 'many', 'tadpole', 'parents', 'gametes', 'cells', 'summary', 'child', 'grand', 'fu', 'foil', 'iodine', 'under', 'result', 'mouth', 'esophagus', 'stomach', 'liver', 'gall', 'pancreas', 'small', 'large', 'villus', 'capillary', 'lymph', 'wall', 'ra', 'rv', 'la', 'lv', 'vena', 'pa', 'pv', 'aorta', 'skin', 'sensory', 'spinal', 'brain', 'motor', 'muscle', ...ELEMENTS, 'focus', 'controls', 'wave', 'distance', 'graph', 'force', 'pulls', 'state',
       'title', 'stigma', 'ovary', 'ovule', 'sepal', 'petal', 'stamen', 'pistil', 'female', 'male', 'cone', 'female-scale', 'male-scale', 'pollen',
       'leaf', 'stem', 'root', 'fish', 'amphibian', 'reptile', 'bird', 'mammal'],
-    label: ['s1', 's2', 's3', 's4', 's5', 'egg', 'two', 'four', 'many', 'tadpole', 'parents', 'gametes', 'cells', 'summary', 'child', 'grand', 'fu', 'foil', 'iodine', 'under', 'result', 'mouth', 'esophagus', 'stomach', 'liver', 'gall', 'pancreas', 'small', 'large', 'villus', 'capillary', 'lymph', 'wall', 'ra', 'rv', 'la', 'lv', 'vena', 'pa', 'pv', 'aorta', 'skin', 'sensory', 'spinal', 'brain', 'motor', 'muscle', 'chambers', 'frequency', 'time', 'speed', 'force', 'scale', 'state', 'classes', 'stigma', 'ovary', 'ovule', 'sepal', 'petal', 'stamen', 'pistil',
+    label: ['chain', 'bars', 'air', 'photosynthesis', 'eat', 'respiration', 'decompose', 's1', 's2', 's3', 's4', 's5', 'egg', 'two', 'four', 'many', 'tadpole', 'parents', 'gametes', 'cells', 'summary', 'child', 'grand', 'fu', 'foil', 'iodine', 'under', 'result', 'mouth', 'esophagus', 'stomach', 'liver', 'gall', 'pancreas', 'small', 'large', 'villus', 'capillary', 'lymph', 'wall', 'ra', 'rv', 'la', 'lv', 'vena', 'pa', 'pv', 'aorta', 'skin', 'sensory', 'spinal', 'brain', 'motor', 'muscle', 'chambers', 'frequency', 'time', 'speed', 'force', 'scale', 'state', 'classes', 'stigma', 'ovary', 'ovule', 'sepal', 'petal', 'stamen', 'pistil',
       'female', 'male', 'cone', 'female-scale', 'male-scale', 'pollen', 'leaf', 'stem', 'root', 'fish', 'amphibian', 'reptile', 'bird', 'mammal'],
     panel: ['1', '2', '3'], side: ['breath', 'skin', 'birth', 'counts'], pull: ['left', 'right'],
   };
@@ -54,10 +54,10 @@
       const shape = (list, type, predicate = () => true) => p[list].forEach((item, index) => {
         if (predicate(item, index)) add(type, { source: 'picture', key: list, index });
       });
-      const matches = (mark, key) => mark.key === key || p.kind.startsWith('life-') && mark.key.startsWith(key + '-');
+      const matches = (mark, key) => mark.key === key || (p.kind.startsWith('life-') || p.kind.startsWith('eco-')) && mark.key.startsWith(key + '-');
       const label = key => marks.filter(m => matches(m, key)).forEach(markText);
       if (kind === 'image') {
-        shape('images', 'picture');
+        shape('images', 'picture', item => !item.reveal);
         if (p.kind === 'bio-flower') shape('rings', 'arc');
         if (p.kind === 'bio-animals') ['side-heading', 'legend', 'examples'].forEach(label);
         if (p.kind === 'bio-photosynthesis') label('under');
@@ -65,12 +65,14 @@
         if (p.kind === 'bio-reflex' || p.kind.startsWith('life-')) shape('rings', 'arc');
         if (p.kind === 'life-heredity') { label('round'); label('wrinkled'); }
         if (p.kind === 'life-generations') { label('cross'); label('self'); }
+        if (p.kind === 'eco-carbon') ['producer', 'consumer', 'decomposer'].forEach(label);
       }
       if (kind === 'panel') {
         shape('images', 'picture', (_, i) => i === Number(arg) - 1);
         label('heading:' + arg); label('caption:' + arg);
       }
       if (kind === 'label') {
+        shape('images', 'picture', item => item.reveal === arg);
         const keys = arg === 'chambers' ? ['ra', 'rv', 'la', 'lv'] : arg === 'classes' ? marks.filter(m => ['fish', 'amphibian', 'reptile', 'bird', 'mammal'].includes(m.key)).map(m => m.key) : [arg];
         shape('pins', 'line', item => keys.includes(item.key));
         marks.filter(t => keys.some(key => matches(t, key))).forEach(markText);
@@ -82,7 +84,7 @@
         label('title'); label('examples');
         if (p.kind === 'bio-digestion') { label('enzyme'); label('bile'); }
         if (p.kind === 'bio-reflex') label('order');
-        if (p.kind === 'life-division') label('legend');
+        if (p.kind === 'life-division' || p.kind.startsWith('eco-')) label('legend');
       }
       if (kind === 'side') {
         label('side-' + arg);

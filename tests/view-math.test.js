@@ -16,6 +16,103 @@ function bioVariants(id) {
     .map(options => ({ ...boards.get(id).scene, options }));
 }
 
+for (const width of [279, 335, 419, 420, 700, 1100]) {
+  test(`自然: ${width}pxの全13通りで棒を覆わず、生物名は自分の画像のそば、選択したはたらきだけ太字`, () => {
+    for (const id of ['eco-pyramid', 'eco-carbon']) {
+      const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
+      for (const current of bioVariants(id)) {
+        renderer.setScene(current);
+        const r = bioResult(ui, current);
+        for (const el of elements(ui, el => el.attributes['data-picture-text'])) {
+          const key = el.attributes['data-picture-text'], box = pictureBox(el);
+          const bounds = r.marks.find(m => m.key === key).bounds;
+          assert.ok(box.left >= bounds.x - 1e-8 && box.right <= bounds.x + bounds.width + 1e-8, key);
+          if (key.startsWith('bars-')) {
+            // 全段階の棒と元の点線を含む、独立した最大範囲。
+            const bars = [{ left: 247.5, right: 352.5, top: 245, bottom: 283.5 },
+              { left: 195, right: 405, top: 294, bottom: 332.5 }, { left: 160, right: 440, top: 343, bottom: 381.5 }];
+            bars.forEach(bar => assert.equal(overlap(box, bar), false, key));
+          }
+        }
+        if (id === 'eco-carbon') {
+          for (const [key, left, right, top] of [['producer', 0, 190, 195], ['consumer', 410, 600, 195], ['decomposer', 170, 430, 325]]) {
+            const el = ui.find(el => el.attributes['data-picture-text'] === key);
+            assert.ok(el, key + ': 名前を画像のそばに残す');
+            const box = pictureBox(el);
+            assert.ok(box.left >= left && box.right <= right && box.top >= top && box.bottom <= (key === 'decomposer' ? 420 : 285), key);
+          }
+          for (const mark of r.marks.filter(m => Object.hasOwn(m, 'bold'))) {
+            const text = ui.find(el => el.attributes['data-picture-text'] === mark.key);
+            const below = ui.find(el => el.attributes['data-picture-below'] === mark.key);
+            assert.ok(text || below, mark.key);
+            assert.equal(text ? text.attributes['font-weight'] === '700' : below.style.fontWeight === '700', mark.bold, mark.key);
+          }
+        }
+      }
+      renderer.destroy();
+    }
+  });
+}
+
+function checkPyramidQuantities(ui, current, compact) {
+  const r = bioResult(ui, current), colors = require('../js/config.js').colors;
+  const quantity = key => key?.startsWith('bars-') && key.endsWith('-value');
+  const below = elements(ui, el => quantity(el.attributes['data-picture-below']));
+  const inside = elements(ui, el => quantity(el.attributes['data-picture-text']));
+  assert.equal(below.length, compact ? 3 : 0);
+  assert.equal(inside.length, compact ? 0 : 3);
+  assert.deepEqual(below.map(el => el.textContent), r.picture.below.filter(row => quantity(row.key)).map(row => row.text));
+  [['carn', '肉食動物'], ['herb', '草食動物'], ['plant', '植物']].forEach(([key, name], i) => {
+    const change = r.measures.changed[key], tone = { same: 'ink', up: 'red', down: 'blue' }[change];
+    const value = r.measures[key] + '（' + { same: 'もと', up: 'ふえた', down: 'へった' }[change] + '）';
+    const el = (compact ? below : inside)[i], valueKey = 'bars-' + key + '-value';
+    assert.equal(el.attributes[compact ? 'data-picture-below' : 'data-picture-text'], valueKey);
+    assert.equal(el.textContent, compact ? name + ' ' + value : value);
+    if (compact) assert.equal(el.attributes['data-tone'], tone);
+    else {
+      assert.equal(el.attributes.fill, colors[{ ink: 'text', red: 'redPen', blue: 'bluePen' }[tone]]);
+      const box = pictureBox(el);
+      assert.ok(box.left >= 470 && box.right <= 600, valueKey);
+      assert.equal(ui.find(el => el.attributes['data-picture-text'] === 'bars-' + key + '-name').textContent, name);
+    }
+  });
+  assert.equal(elements(ui, el => el.attributes['data-picture-below']?.endsWith('-name')).length, 0);
+}
+
+for (const width of [279, 335, 419, 420, 700, 1100]) {
+  test(`数量: ${width}px・全8通りで数量の場所・名前・順序・増減・色が正しい`, () => {
+    const ui = screen('', width), board = boards.get('eco-pyramid'), renderer = ui.api.boardView.create(ui.host, board);
+    for (const current of bioVariants(board.id)) {
+      renderer.setScene(current);
+      checkPyramidQuantities(ui, current, width < 420);
+    }
+    renderer.destroy();
+  });
+}
+
+test('数量: 全8通りで700 → 300 → 700pxを往復しても古い文字が残らない', () => {
+  const ui = screen('', 700), board = boards.get('eco-pyramid'), renderer = ui.api.boardView.create(ui.host, board);
+  for (const current of bioVariants(board.id)) {
+    renderer.setScene(current);
+    checkPyramidQuantities(ui, current, false);
+    const initial = bioSnapshot(ui);
+    ui.resize(300); checkPyramidQuantities(ui, current, true);
+    ui.resize(700); checkPyramidQuantities(ui, current, false);
+    assert.deepEqual(bioSnapshot(ui), initial);
+  }
+  renderer.destroy();
+});
+
+for (const width of [335, 419, 420, 1100]) for (const id of ['eco-pyramid', 'eco-carbon']) {
+  test(`${id}: ${width}pxで全組合せを順にクリックしても新規画面と一致する`, () => {
+    const ui = openBio(id, width);
+    for (const current of bioVariants(id)) {
+      selectBio(ui, current.options);
+      assert.deepEqual(bioSnapshot(ui), bioSnapshot(openBio(id, width, current)));
+    }
+  });
+}
+
 test('生命: 遺伝の4ますは指定6幅・9通りとも自分のます内に残る', () => {
   for (const width of [279, 335, 419, 420, 700, 1100]) {
     const ui = screen('', width), board = boards.get('life-heredity'), renderer = ui.api.boardView.create(ui.host, board);
@@ -363,7 +460,7 @@ test('動物: 一致あり→なし→ありで緑の行・輪・〇が消えて
   assert.equal(ui.find(el => el.attributes['data-picture-ring']).attributes['data-picture-ring'], 'bird');
 });
 
-for (const width of [279, 375, 700]) for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations']) {
+for (const width of [279, 375, 700]) for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']) {
   test(`${id}: ${width}pxの同じ画面で全組合せをクリックし、新規画面と全文字・色・位置・折り返し・画像・線・輪が一致する`, () => {
     const ui = openBio(id, width), initial = bioSnapshot(ui);
     const svg = ui.find(el => el.attributes.class === 'board-svg');
@@ -542,7 +639,7 @@ test('700pxの全68通り: 指示書の名前・画像の題・下の文から40
   }
 });
 
-for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations']) {
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']) {
   test(`${id}: 盤幅${width}pxで全組合せの文字を16px以上・盤内・文字や輪との重なりなしで描く`, () => {
     const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board), size = view.sizes(width);
     for (const current of bioVariants(id)) {
@@ -623,7 +720,7 @@ for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['bio-flow
 }
 
 test('画像失敗は各置き場所に説明を出し、名前と引き出し線を残す。cropはSVGのviewBoxで切り出す', () => {
-  for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations']) {
+  for (const id of ['bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']) {
     const ui = screen('', 335), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
     for (const current of bioVariants(id)) {
       renderer.setScene(current); const p = bioResult(ui, current).picture;
@@ -1618,6 +1715,7 @@ function screen(search = '', width = 600, options = {}) {
   doc.defaultView = win;
   const host = new Element('main');
   const context = vm.createContext({ document: doc, URL, Hikari: { config: require('../js/config.js'),
+    scriptsEco3: require('../content/scripts-eco3.js'), voiceDataEco3: require('../content/voice-eco3.js'),
     scriptsLife3: require('../content/scripts-life3.js'), voiceDataLife3: require('../content/voice-life3.js'),
     scriptsBio2: require('../content/scripts-bio2.js'), voiceDataBio2: require('../content/voice-bio2.js'),
     scriptsBio1: require('../content/scripts-bio1.js'), voiceDataBio1: require('../content/voice-bio1.js'),
@@ -1651,7 +1749,7 @@ for (const { id } of boards.list()) {
     const ui = screen(), board = boards.get(id);
     const renderer = ui.api.boardView.create(ui.host, board);
     assert.equal(ui.find(el => el.tagName === 'svg').attributes.viewBox, '0 0 600 420');
-    assert.ok(ui.find(el => el.tagName === ((id.startsWith('bio-') || id.startsWith('life-')) ? 'image' : 'polygon')));
+    assert.ok(ui.find(el => el.tagName === ((id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
     for (const handle of scene.handles(board.scene)) {
       const knob = ui.find(el => el.attributes['data-element-id'] === handle.elementId && el.attributes['data-handle'] === handle.handle);
       assert.equal(knob.attributes.tabindex, '0');
@@ -1991,7 +2089,8 @@ const scriptsForce = require('../content/scripts-force.js');
 const scriptsBio1 = require('../content/scripts-bio1.js');
 const scriptsBio2 = require('../content/scripts-bio2.js');
 const scriptsLife3 = require('../content/scripts-life3.js');
-const boardScripts = id => id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
+const scriptsEco3 = require('../content/scripts-eco3.js');
+const boardScripts = id => id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
 const explain = require('../js/explain.js');
 const voiceData = require('../content/voice-light.js');
 const settle = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
@@ -2060,7 +2159,7 @@ test('手が進んでも弧・文字・矢印・強調の印は用意済みの�
     // 生命の盤は初回にbelowの判定でもう一度traceする場合がある。
     const initial = { ...calls };
     const nodes = elements(ui, () => true);
-    const result = id.startsWith('life-') ? bioResult(ui, board.scene) : scene.trace(board.scene);
+    const result = (id.startsWith('life-') || id.startsWith('eco-')) ? bioResult(ui, board.scene) : scene.trace(board.scene);
     const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, result, scene.handles(board.scene));
     ui.mutations.length = 0;
     for (const step of timeline.steps) for (const part of step.parts) {
@@ -2069,8 +2168,8 @@ test('手が進んでも弧・文字・矢印・強調の印は用意済みの�
     }
     assertNoStructureChanges(ui);
     assert.ok(elements(ui, () => true).every((el, index) => el === nodes[index]));
-    assert.deepEqual(calls, id.startsWith('life-') ? initial : { trace: 1, handles: 1, sizes: 1, placeLabels: 1, change: 1 });
-    assert.ok(visibleElements(ui, el => el.tagName === ((id.startsWith('bio-') || id.startsWith('life-')) ? 'image' : 'line')).length > 0);
+    assert.deepEqual(calls, (id.startsWith('life-') || id.startsWith('eco-')) ? initial : { trace: 1, handles: 1, sizes: 1, placeLabels: 1, change: 1 });
+    assert.ok(visibleElements(ui, el => el.tagName === ((id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'line')).length > 0);
   }
 });
 
@@ -2721,7 +2820,7 @@ for (const { id } of boards.list()) {
     const seen = new Set([currentWords(ui)]), readoutStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
     const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
     const forceToken = { 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
-    const firstReadout = (id.startsWith('bio-') || id.startsWith('life-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) : readoutStep >= 0 ? readoutStep : labelStep >= 0 ? labelStep : steps.length - 1;
+    const firstReadout = (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) : readoutStep >= 0 ? readoutStep : labelStep >= 0 ? labelStep : steps.length - 1;
     const limit = timeline.total + steps.length * 100;
     for (let time = 0; time <= limit && !ui.find(el => el.className === 'explain-controls').hidden; time += 100) {
       assert.equal(ui.find(el => el.attributes.class === 'handle'), null);
@@ -3862,13 +3961,43 @@ for (const width of [279, 700]) for (const teacher of scriptsLife3.TEACHERS) {
   });
 }
 
-for (const width of [279, 700]) for (const id of ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations']) for (const teacher of scripts.TEACHERS) {
+for (const width of [279, 335, 419]) for (const teacher of scripts.TEACHERS) {
+  test(`数量・先生${teacher.id}・${width}px: 全手が解決し、label:bars・point:barsが名前つきの3行にも届く`, () => {
+    const { ui, board, renderer } = animationBoard('eco-pyramid', width), result = bioResult(ui, board.scene);
+    const steps = scriptsEco3.BOARDS[board.id];
+    for (const step of steps) for (const token of step.draw)
+      assert.ok(explain.resolve(token, board.scene, result, []).items.length, token);
+    const timeline = explain.buildTimeline(steps, board.scene, result, [], {
+      clipSeconds: require('../content/voice-eco3.js').CLIPS[board.id][teacher.id].map(clip => clip[1]),
+    });
+    for (const step of timeline.steps) for (const time of [0, step.duration / 2, step.duration])
+      assert.doesNotThrow(() => renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time));
+    const rows = () => elements(ui, el => el.attributes['data-picture-below']?.endsWith('-value'));
+    renderer.setState({ parts: [] });
+    assert.equal(rows().length, 3);
+    assert.ok(rows().every(el => el.hidden));
+    renderer.setState(drawing(board, 'label:bars', 1));
+    assert.ok(rows().every(el => !el.hidden));
+    assert.deepEqual(rows().map(el => el.textContent), ['肉食動物 2（もと）', '草食動物 6（ふえた）', '植物 8（もと）']);
+    const shown = drawing(board, 'label:bars', 1), pointed = drawing(board, 'point:bars', .5);
+    renderer.setState({ ...shown, parts: [...shown.parts, ...pointed.parts] });
+    for (const row of rows()) {
+      assert.equal(row.hidden, false);
+      const highlight = row.children.find(el => el.className === 'picture-below-highlight');
+      assert.equal(highlight.hasAttribute('display'), false);
+      assert.ok(Number(highlight.style.opacity) > 0);
+    }
+    renderer.destroy();
+  });
+}
+
+for (const width of [279, 700]) for (const id of ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']) for (const teacher of scripts.TEACHERS) {
   test(`${id}・先生${teacher.id}・${width}px: 全手を16ms刻みで描き、ペンが有限で最後は操作時と同じ絵になる`, () => {
     const { ui, board, renderer, calls } = animationBoard(id, width), steps = boardScripts(id).BOARDS[id];
     const result = bioResult(ui, board.scene);
     for (const step of steps) for (const token of step.draw) assert.ok(explain.resolve(token, board.scene, result, scene.handles(board.scene)).items.length, token);
     const timeline = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene), {
-      clipSeconds: require('../content/voice-' + (id.startsWith('life-') ? 'life3' : 'bio2') + '.js').CLIPS[id][teacher.id].map(clip => clip[1]),
+      clipSeconds: require('../content/voice-' + (id.startsWith('eco-') ? 'eco3' : id.startsWith('life-') ? 'life3' : 'bio2') + '.js').CLIPS[id][teacher.id].map(clip => clip[1]),
     });
     const before = { ...calls };
     ui.mutations.length = 0;
@@ -3876,11 +4005,23 @@ for (const width of [279, 700]) for (const id of ['bio-photosynthesis', 'bio-dig
       assert.doesNotThrow(() => renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time));
       const pen = ui.find(el => el.attributes.class === 'pen');
       if (pen.hasAttribute('transform')) assert.ok(penTip(ui).every(Number.isFinite));
-      if (id.startsWith('life-')) {
+      if (id.startsWith('life-') || id.startsWith('eco-')) {
         for (const change of ui.mutations) if (change.method === 'setAttribute')
           assert.doesNotMatch(change.element.attributes[change.key] || '', /NaN|Infinity|undefined/);
         assertNoStructureChanges(ui);
         ui.mutations.length = 0;
+      }
+      if (id.startsWith('eco-')) {
+        const reveal = id === 'eco-pyramid' ? 'bars' : 'air';
+        const at = steps.findIndex(s => s.draw.includes('label:' + reveal));
+        if (step.index < at) {
+          assert.equal(visibleElements(ui, el => el.attributes['data-picture-image'] === 'panel:1').length, 0);
+          assert.equal(visibleElements(ui, el => {
+            const key = el.attributes['data-picture-text'] || el.attributes['data-picture-below'];
+            return key === reveal || key?.startsWith(reveal + '-');
+          }).length, 0);
+        }
+        if (step.index > at) assert.equal(visibleElements(ui, el => el.attributes['data-picture-image'] === 'panel:1').length, 1);
       }
     }
     renderer.setState(explain.finalState(timeline), timeline.total);

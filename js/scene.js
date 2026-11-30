@@ -12,11 +12,12 @@
   const F = config.force;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const KINDS = Object.freeze(['straight', 'reflect', 'mirror-image', 'refract', 'lens', 'lens-image',
-    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations']);
+    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
   const W = config.width, H = config.height, M = config.motion.margin, GAP = config.motion.gap;
   const EPS = config.criticalEpsilon;
   const DEG = 180 / Math.PI;
   const roles = {
+    'eco-pyramid': ['picture'], 'eco-carbon': ['picture'],
     'life-division': ['picture'], 'life-reproduction': ['picture'], 'life-heredity': ['picture'], 'life-generations': ['picture'],
     'bio-photosynthesis': ['picture'], 'bio-digestion': ['picture'], 'bio-circulation': ['picture'], 'bio-reflex': ['picture'],
     'bio-flower': ['picture'], 'bio-plants': ['picture'], 'bio-animals': ['picture'],
@@ -728,7 +729,9 @@
     if (!validateScene(scene).length && picture.isKind(scene.kind)) {
       const control = picture.controls(scene.kind, scene.options).find(c => c.key === key);
       if (!control?.enabled || !control.choices.some(c => c.value === value && c.enabled !== false) || scene.options[key] === value) return scene;
-      const next = copy(scene); next.options[key] = value; return next;
+      const next = copy(scene); next.options[key] = value;
+      if (scene.kind === 'eco-pyramid' && key === 'event') next.options.stage = 's1';
+      return next;
     }
     if (!validateScene(scene).length && ['force-spring', 'force-balance'].includes(scene.kind)) {
       const choices = scene.kind === 'force-spring' ? { weights: [0, 1, 2, 3, 4, 5], spring: ['A', 'B'] } : { line: ['same', 'offset'] };

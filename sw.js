@@ -1,6 +1,6 @@
 // アプリのファイルを保存し、通信がなくても盤を開けるようにする。
 'use strict';
-const VERSION = '2026-11-30-2';
+const VERSION = '2026-11-30-4';
 const CACHE_PREFIX = 'hikari-board-';
 const CACHE_NAME = CACHE_PREFIX + VERSION;
 const AUDIO_CACHE = 'hikari-board-audio-v1';
@@ -8,11 +8,12 @@ const PRECACHE = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/config.js', 'js/geometry.js', 'js/optics.js', 'js/sound.js', 'js/force.js', 'js/picture.js', 'js/scene.js', 'js/boards.js',
   'js/entry.js', 'js/view-math.js', 'content/scripts-light.js', 'content/scripts-sound.js',
-  'content/scripts-force.js', 'content/scripts-bio1.js', 'content/scripts-bio2.js', 'content/scripts-life3.js', 'content/voice-light.js', 'content/voice-sound.js', 'content/voice-force.js', 'content/voice-bio1.js', 'content/voice-bio2.js', 'content/voice-life3.js',
+  'content/scripts-force.js', 'content/scripts-bio1.js', 'content/scripts-bio2.js', 'content/scripts-life3.js', 'content/scripts-eco3.js', 'content/voice-light.js', 'content/voice-sound.js', 'content/voice-force.js', 'content/voice-bio1.js', 'content/voice-bio2.js', 'content/voice-life3.js', 'content/voice-eco3.js',
   'js/explain.js', 'js/prefs.js', 'js/voice.js', 'js/board-view.js', 'js/app.js',
   'assets/mascots/mascot_A.svg', 'assets/mascots/mascot_B.svg', 'assets/mascots/mascot_C.svg',
   'assets/mascots/mascot_D.svg', 'assets/mascots/mascot_E.svg', 'assets/mascots/mascot_F.svg',
   'assets/pen.svg',
+  'assets/images/eco3/carbon-all.svg', 'assets/images/eco3/carbon-decompose.svg', 'assets/images/eco3/carbon-eat.svg', 'assets/images/eco3/carbon-photosynthesis.svg', 'assets/images/eco3/carbon-respiration.svg', 'assets/images/eco3/nature-1-c1.jpg', 'assets/images/eco3/nature-2-c1.jpg', 'assets/images/eco3/pyramid-base.svg', 'assets/images/eco3/pyramid-carn-1.svg', 'assets/images/eco3/pyramid-carn-2.svg', 'assets/images/eco3/pyramid-carn-3.svg', 'assets/images/eco3/pyramid-carn-4.svg', 'assets/images/eco3/pyramid-herb-1.svg', 'assets/images/eco3/pyramid-herb-2.svg', 'assets/images/eco3/pyramid-herb-3.svg', 'assets/images/eco3/pyramid-herb-4.svg',
   'assets/images/life3/life-1-c1.jpg', 'assets/images/life3/life-2-c1.jpg', 'assets/images/life3/life-2-c3.jpg', 'assets/images/life3/life-3-c1.jpg', 'assets/images/life3/punnett.svg',
   'assets/images/bio2/body-2-c2.jpg', 'assets/images/bio2/conscious.svg', 'assets/images/bio2/digestion.svg', 'assets/images/bio2/heart.svg', 'assets/images/bio2/reflex.svg', 'assets/images/bio2/villus.svg',
   'assets/images/bio1/plants-1-c1.jpg', 'assets/images/bio1/plants-1-c2.jpg',

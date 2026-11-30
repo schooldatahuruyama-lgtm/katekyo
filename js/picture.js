@@ -10,7 +10,23 @@
     division: 'ゾウリムシ（分裂）', budding: 'ヒドラ（出芽）', vegetative: 'ジャガイモ（栄養生殖）' };
   function trait(genes) { return genes.includes('A') ? '丸' : 'しわ'; }
   function offspringRatio(round) { return round === 4 ? 'すべて丸' : round === 0 ? 'すべてしわ' : '丸：しわ ＝ ' + (round === 2 ? '1：1' : '3：1'); }
+  const pyramidStages = {
+    herb: [[8, 6, 2, '草食動物がふえた'], [7, 6, 3, '植物がへり、肉食動物がふえた'],
+      [7, 4, 3, '草食動物がへった'], [8, 5, 2, 'もとの数量にもどった']],
+    carn: [[8, 5, 1, '肉食動物がへった'], [8, 6, 1, '草食動物がふえた'],
+      [7, 6, 2, '植物がへり、肉食動物がふえた'], [8, 5, 2, 'もとの数量にもどった']],
+  };
+  const carbonModes = {
+    photosynthesis: ['光合成', '二酸化炭素をとり入れて、有機物をつくる', '大気', '生産者', 'to-organic', '無機物を、有機物に変える'],
+    respiration: ['呼吸', '有機物を分解して、二酸化炭素を出す', '生産者・消費者・分解者', '大気', 'to-inorganic', '有機物を、無機物に変える'],
+    eat: ['食べる', '有機物が、食べた生物へ移る', '生産者', '消費者', 'organic', '有機物のまま移る'],
+    decompose: ['分解', '死がいやふんの有機物を、分解者がとり入れる', '生産者・消費者', '分解者', 'organic', '有機物のまま移る'],
+    all: ['すべて', '炭素は、生物と大気の間をめぐる', '大気', '生物 → 大気', 'cycle', '有機物と無機物に形を変えてめぐる'],
+  };
   const choices = {
+    'eco-pyramid': { event: ['出来事', ['herb', '草食動物がふえた'], ['carn', '肉食動物がへった']],
+      stage: ['時間', ['s1', '段階 1'], ['s2', '2'], ['s3', '3'], ['s4', '4']] },
+    'eco-carbon': { mode: ['はたらき', ['photosynthesis', '光合成'], ['respiration', '呼吸'], ['eat', '食べる'], ['decompose', '分解'], ['all', 'すべて']] },
     'life-division': { stage: ['段階', ['s1', '①'], ['s2', '②'], ['s3', '③'], ['s4', '④'], ['s5', '⑤']] },
     'life-reproduction': { way: ['ふえ方', ['sexual', '有性生殖'], ['asexual', '無性生殖']],
       stage: ['育つ順', ['egg', '受精卵'], ['two', '2 細胞'], ['four', '4 細胞'], ['many', '多くの細胞'], ['tadpole', 'おたまじゃくし']],
@@ -60,7 +76,9 @@
       'body-2-c2.jpg': '実験前のふ入りの葉と、脱色してヨウ素液につけた葉', 'digestion.svg': '消化器官の模式図',
       'villus.svg': '小腸の柔毛を大きくした模式図', 'heart.svg': '心臓の部屋と血管の模式図',
       'reflex.svg': '反射の信号の通り道の模式図', 'conscious.svg': '意識して起こる反応の信号の通り道の模式図' };
-    return picture.images.map(img => names[img.src.split('/').pop()]).join('。');
+    return picture.images.map(img => img.src.includes('/eco3/') ? img.src.includes('/pyramid-') ? '生物の数量ともとの数量の点線' :
+      img.src.includes('/carbon-') ? '無機物を実線、有機物を破線で示す炭素の循環' :
+      img.src.endsWith('nature-1-c1.jpg') ? 'イネ・バッタ・カエル・ヘビの食物連鎖' : '菌類・細菌類の分解者' : names[img.src.split('/').pop()]).join('。');
   }
 
   function isKind(kind) { return Object.hasOwn(choices, kind); }
@@ -96,7 +114,7 @@
     const compact = layout?.compact === true;
     const o = scene.options, p = { kind: scene.kind, compact, images: [], pins: [], tags: [], rings: [], texts: [], below: [] };
     function image(file, box, crop = null) {
-      const unit = scene.kind.startsWith('life-') ? 'life3' : ['bio-flower', 'bio-plants', 'bio-animals'].includes(scene.kind) ? 'bio1' : 'bio2';
+      const unit = scene.kind.startsWith('eco-') ? 'eco3' : scene.kind.startsWith('life-') ? 'life3' : ['bio-flower', 'bio-plants', 'bio-animals'].includes(scene.kind) ? 'bio1' : 'bio2';
       const item = { key: 'panel:' + (p.images.length + 1), src: 'assets/images/' + unit + '/' + file, ...box, crop };
       p.images.push(item); return item;
     }
@@ -122,7 +140,44 @@
     function organ(img, key, name, tx, ty, x, y, tone = 'ink') {
       tag(key, name, x, y, tone); pin(key, img, tx, ty);
     }
-    if (scene.kind === 'life-division') {
+    if (scene.kind === 'eco-pyramid') {
+      const order = Number(o.stage.slice(1)), [plant, herb, carn, title] = pyramidStages[o.event][order - 1];
+      const values = { plant, herb, carn }, base = { plant: 8, herb: 5, carn: 2 };
+      const changed = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value > base[key] ? 'up' : value < base[key] ? 'down' : 'same']));
+      result.measures = { ...o, ...values, changed };
+      image('pyramid-' + o.event + '-' + order + '.svg', L.full).reveal = 'bars';
+      image('nature-1-c1.jpg', { x: 0, y: 8, width: 600, height: 150 }, { x: 0, y: 150, width: 640, height: 160 });
+      [['イネ', 79], ['バッタ', 229], ['カエル', 379], ['ヘビ', 525]].forEach(([name, x], i) =>
+        tag('chain-' + i, name, x, 180, i === 0 ? 'green' : 'ink'));
+      [150, 304, 452].forEach((x, i) => text('chain-arrow-' + i, '→', x, 180, 'gray', 19, 'middle'));
+      text('title', '段階 ' + order + ': ' + title, 20, 222);
+      [['carn', '肉食動物'], ['herb', '草食動物'], ['plant', '植物']].forEach(([key, name], i) => {
+        text('bars-' + key + '-name', name, 30, 270 + i * 49);
+        text('bars-' + key + '-value', values[key] + '（' + { up: 'ふえた', down: 'へった', same: 'もと' }[changed[key]] + '）',
+          480, 270 + i * 49, { up: 'red', down: 'blue', same: 'ink' }[changed[key]]);
+      });
+      text('legend', '点線 ＝ もとの数量', 300, 408, 'gray', 19, 'middle');
+    } else if (scene.kind === 'eco-carbon') {
+      const [name, title, from, to, form] = carbonModes[o.mode];
+      result.measures = { mode: o.mode, from, to, form };
+      image('carbon-' + o.mode + '.svg', L.full).reveal = 'air';
+      image('nature-1-c1.jpg', { x: 30, y: 130, width: 130, height: 110 }, { x: 10, y: 140, width: 150, height: 190 });
+      image('nature-1-c1.jpg', { x: 440, y: 130, width: 130, height: 110 }, { x: 330, y: 170, width: 150, height: 130 });
+      image('nature-2-c1.jpg', { x: 235, y: 290, width: 130, height: 96 }, { x: 330, y: 6, width: 300, height: 190 });
+      text('air', '大気中の二酸化炭素', 300, 43, 'ink', 19, 'middle');
+      tag('producer', '生産者（植物）', 95, 262, 'green');
+      tag('consumer', '消費者（動物）', 505, 262, 'red');
+      tag('decomposer', '分解者（菌類・細菌類）', 300, 408, 'orange');
+      [['photosynthesis', '光合成', 96, 100], ['respiration-1', '呼吸', 236, 108], ['respiration-2', '呼吸', 412, 108],
+        ['respiration-3', '呼吸', 520, 372], ['eat', '食べる', 300, 176],
+        ['decompose-1', '死がい・ふん', 140, 318], ['decompose-2', '死がい・ふん', 420, 318]].forEach(([key, label, x, y]) => {
+        const mode = key.split('-')[0], active = o.mode === 'all' || o.mode === mode;
+        text(key, label, x, y, active ? ['eat', 'decompose'].includes(mode) ? 'orange' : 'blue' : 'gray', 19, 'middle');
+        p.texts.at(-1).bold = active;
+      });
+      text('title', (o.mode === 'all' ? '炭素の循環' : name) + ': ' + title, 300, 24, 'ink', 19, 'middle');
+      text('legend', '実線 ＝ 無機物（二酸化炭素）／破線 ＝ 有機物', 300, 408, 'gray', 19, 'middle');
+    } else if (scene.kind === 'life-division') {
       const img = image('life-1-c1.jpg', L.full), order = Number(o.stage.slice(1));
       result.measures = { stage: o.stage, order, cells: order === 5 ? 2 : 1 };
       [[300, 72, 44], [346, 364, 392], [294, 216, 216], [374, 132, 116], [374, 284, 290]].forEach(([x, y, height], i) => {
@@ -347,6 +402,26 @@
     const bound = (mark, x, y, width, height, maxRows) => Object.assign(mark, {
       bounds: { x, y, width, height }, ...(maxRows ? { maxRows } : {}),
     });
+    if (scene.kind.startsWith('eco-')) {
+      // 棒や相手の生物から離れないよう、この単元では横の範囲も保つ。
+      [...p.tags, ...p.texts].forEach(mark => { mark.keepBounds = true; });
+      p.texts.forEach(mark => bound(mark, 20, Math.max(0, mark.y - 24), 560, Math.min(48, 444 - mark.y), 2));
+      if (scene.kind === 'eco-pyramid') {
+        p.tags.forEach(mark => bound(mark, mark.x - 60, 158, 120, 42, 1));
+        p.texts.forEach(mark => {
+          if (mark.key.startsWith('chain-')) bound(mark, mark.x - 18, 158, 36, 42, 1);
+          if (mark.key.startsWith('bars-')) bound(mark, mark.key.endsWith('-name') ? 20 : 470, mark.y - 25, 130, 48, 1);
+        });
+      } else {
+        p.tags.forEach(mark => bound(mark, mark.key === 'producer' ? 0 : mark.key === 'consumer' ? 410 : 170,
+          mark.key === 'decomposer' ? 325 : 195, mark.key === 'decomposer' ? 260 : 190, mark.key === 'decomposer' ? 95 : 90, 2));
+        p.texts.forEach(mark => {
+          if (mark.key === 'air') bound(mark, 194, 16, 212, 42, 1);
+          else if (!['title', 'legend'].includes(mark.key)) bound(mark, mark.x - (mark.key.startsWith('decompose') ? 100 : 70),
+            mark.y - 30, mark.key.startsWith('decompose') ? 200 : 140, 60, 2);
+        });
+      }
+    }
     if (scene.kind.startsWith('life-')) {
       p.texts.forEach(mark => bound(mark, 20, Math.max(0, mark.y - 25), 560, Math.min(48, 445 - mark.y), 2));
       if (scene.kind === 'life-division') p.tags.forEach(mark => bound(mark, 365, Math.max(30, mark.y - 26), 215, 65, 2));
@@ -419,9 +494,11 @@
       }
     }
     const marks = [...p.tags, ...p.texts];
-    function below(mark) { p.below.push({ key: mark.key, text: mark.text, tone: mark.tone, ...(mark.emphasis ? { emphasis: true } : {}) }); }
+    function below(mark) { p.below.push({ key: mark.key, text: mark.text, tone: mark.tone,
+      ...(mark.emphasis ? { emphasis: true } : {}), ...(mark.bold ? { bold: true } : {}) }); }
     // 分裂の題と凡例は、段階や幅によらずこの順で盤の下に置く。
-    if (scene.kind === 'life-division') p.texts.forEach(below);
+    if (scene.kind === 'eco-carbon') p.texts.filter(mark => ['title', 'legend'].includes(mark.key)).forEach(below);
+    else if (scene.kind === 'life-division') p.texts.forEach(below);
     else if (p.images[0].src.includes('/bio2/') || scene.kind.startsWith('life-')) {
       const width = Number.isFinite(layout?.widthPx) && layout.widthPx > 0 ? layout.widthPx : compact ? 279 : 700;
       const font = Math.max(19, config.minTextPx * config.width / width);
@@ -429,6 +506,7 @@
         .forEach(below);
     }
     if (compact) {
+      if (scene.kind === 'eco-pyramid') p.texts.filter(mark => mark.key.startsWith('bars-') && mark.key.endsWith('-value')).forEach(below);
       if (o.figure === 'abrana-parts') {
         const keys = ['sepal', 'petal', 'stamen', 'pistil'];
         p.below.push({ key: 'order', keys, tone: 'ink',
@@ -467,6 +545,15 @@
     // 通常幅でも収まらない文は下へ移す。画像や残りの文字の配置は変えない。
     const isBelow = mark => p.below.some(row => row.key === mark.key || row.keys?.includes(mark.key));
     if (Array.isArray(layout?.belowKeys)) marks.filter(mark => layout.belowKeys.includes(mark.key) && !isBelow(mark)).forEach(below);
+    if (scene.kind === 'eco-pyramid') p.below.filter(row => row.key.startsWith('bars-') && row.key.endsWith('-value')).forEach(row => {
+      const name = marks.find(mark => mark.key === row.key.replace('-value', '-name'));
+      row.text = name.text + ' ' + row.text;
+      // 名前も収まらない幅では同じ行にまとめ、説明の参照を両方残す。
+      if (isBelow(name)) {
+        row.keys = [row.key, name.key];
+        p.below = p.below.filter(other => other.key !== name.key);
+      }
+    });
     p.tags = p.tags.filter(mark => !isBelow(mark));
     p.texts = p.texts.filter(mark => !isBelow(mark));
     p.pins = p.pins.filter(pin => !isBelow(pin));
@@ -475,7 +562,7 @@
     // 台本の参照は配置によらず同じキーを使う。
     result.marks.push(...marks);
   }
-  const api = { isKind, validOptions, controls, trace, plantGroup, animals, plants, divisionNames, divisionStates, reproductionNames, offspringRatio };
+  const api = { isKind, validOptions, controls, trace, plantGroup, animals, plants, divisionNames, divisionStates, reproductionNames, offspringRatio, carbonModes };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Hikari = Object.assign(root.Hikari || {}, { picture: api });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

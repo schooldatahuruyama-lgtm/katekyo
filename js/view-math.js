@@ -73,7 +73,7 @@
     labels.forEach((label, index) => {
       if (!fallback[index].hidden) return;
       const b = label.bounds || { x: 0, y: 0, width: config.width, height: config.height };
-      for (const width of [b.width, config.width]) {
+      for (const width of (label.keepBounds ? [b.width] : [b.width, config.width])) {
         const lines = label.maxRows === 1 ? [label.text] : wrapPictureText(label.text, width, label.fontSize);
         const w = Math.max(...lines.map(t => pictureTextWidth(t, label.fontSize))), h = lines.length * label.fontSize * 1.2;
         const left = width === b.width ? b.x : 0, right = left + width;
