@@ -8,15 +8,19 @@
   const optics = typeof module === 'object' && module.exports ? require('./optics.js') : root.Hikari.optics;
   const sound = typeof module === 'object' && module.exports ? require('./sound.js') : root.Hikari.sound;
   const force = typeof module === 'object' && module.exports ? require('./force.js') : root.Hikari.force;
+  const matter = typeof module === 'object' && module.exports ? require('./matter.js') : root.Hikari.matter;
+  const T = config.matter;
+  const matterKind = kind => ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state'].includes(kind);
   const S = config.sound;
   const F = config.force;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const KINDS = Object.freeze(['straight', 'reflect', 'mirror-image', 'refract', 'lens', 'lens-image',
-    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
+    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
   const W = config.width, H = config.height, M = config.motion.margin, GAP = config.motion.gap;
   const EPS = config.criticalEpsilon;
   const DEG = 180 / Math.PI;
   const roles = {
+    'matter-density': ['block', 'tank'], 'matter-solution': ['beaker'], 'matter-solubility': ['solution'], 'matter-state': ['heating'],
     'eco-pyramid': ['picture'], 'eco-carbon': ['picture'],
     'life-division': ['picture'], 'life-reproduction': ['picture'], 'life-heredity': ['picture'], 'life-generations': ['picture'],
     'bio-photosynthesis': ['picture'], 'bio-digestion': ['picture'], 'bio-circulation': ['picture'], 'bio-reflex': ['picture'],
@@ -28,6 +32,7 @@
     'force-spring': ['stand', 'spring', 'weights'], 'force-arrow': ['box', 'force'], 'force-balance': ['card', 'pull'],
   };
   const fields = {
+    block: ['volume'], tank: [], beaker: ['sugar', 'water'], solution: ['temperature'], heating: ['minutes'],
     picture: [],
     source: [], blocker: ['height'], screen: ['height'], object: ['height'], eye: [],
     mirror: ['length', 'tiltDeg'], boundary: [], lens: ['focalLength'],
@@ -73,13 +78,17 @@
         errors.push('知らない部品の type です'); continue;
       }
       const picturePart = e.type === 'picture';
+      const matterPart = ['block', 'tank', 'beaker', 'solution', 'heating'].includes(e.type);
       const soundPart = ['tuning-fork', 'wave', 'string', 'firework', 'listener'].includes(e.type);
       const forcePart = ['stand', 'spring', 'weights', 'box', 'force', 'card', 'pull'].includes(e.type);
-      const allowed = ['id', 'type', ...(soundPart || forcePart || picturePart ? [] : ['x', 'y']), ...fields[e.type]];
+      const allowed = ['id', 'type', ...(soundPart || forcePart || picturePart || matterPart ? [] : ['x', 'y']), ...fields[e.type]];
       if (Object.keys(e).some(key => !allowed.includes(key))) errors.push(`${e.id}: 知らない項目があります`);
-      if (!soundPart && !forcePart && !picturePart && (!between(e.x, M, W - M) || !between(e.y, M, H - M))) errors.push(`${e.id}: 座標を盤の操作範囲内の数値にしてください`);
+      if (!soundPart && !forcePart && !picturePart && !matterPart && (!between(e.x, M, W - M) || !between(e.y, M, H - M))) errors.push(`${e.id}: 座標を盤の操作範囲内の数値にしてください`);
       for (const key of fields[e.type]) {
         if (!['direction', 'side'].includes(key) && !number(e[key])) errors.push(`${e.id}: ${key} を有限の数値にしてください`);
+      }
+      if (matterPart) for (const key of fields[e.type]) {
+        if (!matter.valid(e[key], key)) errors.push(e.id + ': ' + key + ' を範囲内の整数のきざみに合わせてください');
       }
       if (forcePart && fields[e.type].includes('newtons') &&
           (!Number.isInteger(e.newtons) || e.newtons < F.newtons.min || e.newtons > F.newtons.max)) errors.push(`${e.id}: newtons を 1〜5 の整数にしてください`);
@@ -105,7 +114,10 @@
     if (scene.kind === 'force-balance' && ['left', 'right'].some(side =>
       scene.elements.filter(e => record(e) && e.type === 'pull' && e.side === side).length !== 1)) errors.push('左右の力を1つずつ入れてください');
     if (scene.elements.some(e => record(e) && !roles[scene.kind].includes(e.type))) errors.push('この盤では使えない部品があります');
-    if (picture.isKind(scene.kind)) {
+    if (matterKind(scene.kind)) {
+      const choices = scene.kind === 'matter-density' ? Object.keys(T.densities) : scene.kind === 'matter-solubility' ? Object.keys(T.solubilities) : null;
+      if (choices ? !record(scene.options) || !choices.includes(scene.options.substance) || Object.keys(scene.options).some(k => k !== 'substance') : scene.options !== undefined) errors.push('物質の切り替えを決められた値から選んでください');
+    } else if (picture.isKind(scene.kind)) {
       if (!picture.validOptions(scene.kind, scene.options)) errors.push('画像の図・特徴を決められた値から選んでください');
     } else if (scene.kind === 'refract') {
       if (!record(scene.options) || !['air-to-medium', 'medium-to-air'].includes(scene.options.direction) ||
@@ -171,7 +183,7 @@
     return errors;
   }
 
-  function empty() { return { rays: [], angles: [], images: [], marks: [], notes: [], measures: {}, sound: null, force: null, picture: null }; }
+  function empty() { return { rays: [], angles: [], images: [], marks: [], notes: [], measures: {}, sound: null, force: null, picture: null, matter: null }; }
 
   // 線分も半直線も盤の四辺で切る。始点が盤の外でも、見える部分だけを返す。
   function ray(result, start, dir, end = Infinity, style = 'solid', role) {
@@ -539,10 +551,166 @@
     forceLabel(result, 'scale', { x: 360, y: 400 }, '1 目もり ＝ 1 N');
   }
 
+  function matterHandles(scene) {
+    const names = { volume: '体積', sugar: '砂糖', water: '水', temperature: '温度', minutes: '加熱した時間' };
+    return scene.elements.flatMap(e => fields[e.type].map(handle => {
+      const r = T.ranges[handle], l = T.layout[handle], distance = (e[handle] - r.min) / (r.max - r.min) * l.length;
+      return { elementId: e.id, handle, label: names[handle], x: l.x + (l.vertical ? 0 : distance), y: l.y - (l.vertical ? distance : 0) };
+    }));
+  }
+
+  // 図形と文字はすべて盤座標。group は台本の draw と対応する。
+  function traceMatter(scene, result, layout = {}) {
+    const kind = scene.kind, e = scene.elements[0], substance = scene.options?.substance;
+    const m = kind === 'matter-density' ? matter.density(substance, part(scene, 'block').volume) :
+      kind === 'matter-solution' ? matter.solution(e.sugar, e.water) :
+        kind === 'matter-solubility' ? matter.solubility(substance, e.temperature) : matter.heating(e.minutes);
+    result.measures = m;
+    const shapes = result.matter = { kind, rectangles: [], vessels: [], lines: [], polylines: [], points: [], labels: {}, anchors: {} };
+    const compact = layout.widthPx > 0 && layout.widthPx < 420;
+    const label = (key, group, x, y, text, width = 260, color = 'text') => {
+      const item = { key, group, x, y, text, width, color };
+      shapes.labels[key] = item; result.marks.push(item); return item;
+    };
+    const rect = (key, group, box, fill = 'paper', opacity = 1) => {
+      const item = { key, group, ...box, fill, opacity }; shapes.rectangles.push(item); return item;
+    };
+    const line = (key, group, from, to, color = 'normal', dashed = false, width = 2) => {
+      const item = { key, group, from, to, color, dashed, width }; shapes.lines.push(item); return item;
+    };
+    const poly = (key, group, points, color = 'bluePen', width = 3, dashed = false) => {
+      const item = { key, group, points, color, width, dashed }; shapes.polylines.push(item); return item;
+    };
+    const point = (key, group, x, y, radius = 6, color = 'ray') => {
+      const item = { key, group, x, y, radius, color }; shapes.points.push(item); return item;
+    };
+    const vessel = (key, group, b, surface) => {
+      shapes.vessels.push({ key, ...b });
+      rect(key + '-water', group, { x: b.x, y: surface, width: b.width, height: b.y + b.height - surface }, 'bluePen', .14);
+      line(key + '-surface', group, { x: b.x, y: surface }, { x: b.x + b.width, y: surface }, 'bluePen');
+      poly(key, group, [{ x: b.x, y: b.y }, { x: b.x, y: b.y + b.height },
+        { x: b.x + b.width, y: b.y + b.height }, { x: b.x + b.width, y: b.y }], 'text');
+    };
+    const slider = (field, group, title) => {
+      const l = T.layout[field], r = T.ranges[field];
+      line(field + '-rail', group, l, { x: l.x + (l.vertical ? 0 : l.length), y: l.y - (l.vertical ? l.length : 0) });
+      for (let n = r.min; n <= r.max; n += r.step) {
+        const d = (n - r.min) / (r.max - r.min) * l.length;
+        const x = l.x + (l.vertical ? 0 : d), y = l.y - (l.vertical ? d : 0);
+        line(field + '-tick-' + n, group, { x: x - (l.vertical ? 5 : 0), y: y - (l.vertical ? 0 : 5) },
+          { x: x + (l.vertical ? 5 : 0), y: y + (l.vertical ? 0 : 5) });
+        if (field === 'volume' && (!compact || n === r.min || n === r.max)) label(field + '-' + n, group, x - 15, 188, String(n), 60).tick = true;
+        if (l.vertical && (n === r.min || n === r.max || !compact && (n - r.min) % 40 === 0))
+          label(field + '-' + n, group, field === 'sugar' ? 8 : 548, y + 7, String(n), 70).tick = true;
+      }
+      if (field === 'volume') label('volume', group, 30, 40, title, 260);
+      else if (l.vertical) label(field, group, field === 'sugar' ? 15 : 450, 85, title, 145);
+      else label(field, group, 65, 411, title, 500);
+    };
+    if (kind === 'matter-density') {
+      slider('volume', 'label:volume', '体積〔cm³〕');
+      const side = 45 + m.volume, b = T.layout.tank;
+      shapes.block = rect('block', 'el:block', { x: 170 - side / 2, y: 310 - side, width: side, height: side });
+      label('block', 'el:block', 30, 240, T.names[substance] + ' ' + m.volume + ' cm³', 280);
+      rect('scale', 'el:scale', { x: 85, y: 310, width: 170, height: 55 });
+      label('scale', 'el:scale', 112, 348, matter.tenthsText(m.massTenths) + ' g', 150).inside = ['scale'];
+      label('formula', 'label:formula', 20, 410, matter.densityText(m.density100) + ' × ' + m.volume + ' ＝ ' + matter.tenthsText(m.massTenths) + '〔g〕', 570);
+      vessel('tank', 'el:tank', b, b.surfaceY);
+      label('tank', 'el:tank', 345, 60, '水（密度 1.00 g/cm³）', 245);
+      shapes.tank = { ...b };
+      shapes.immersed = rect('immersed', 'float', { x: b.x + (b.width - side) / 2,
+        y: m.floats ? b.surfaceY - side * (100 - m.density100) / 100 : b.y + b.height - side, width: side, height: side });
+      if (m.floats) {
+        const block = shapes.immersed, underwater = Math.round(m.density100);
+        shapes.lines.find(l => l.key === 'tank-surface').to.x = block.x;
+        line('tank-surface-right', 'el:tank', { x: block.x + side, y: b.surfaceY }, { x: b.x + b.width, y: b.surfaceY }, 'bluePen');
+        line('immersed-surface', 'float', { x: block.x, y: b.surfaceY }, { x: block.x + side, y: b.surfaceY }, 'bluePen', false, 1);
+        label('above-water', 'float', 260, 150, '水の上 ' + (100 - underwater) + ' %', 150);
+        label('under-water', 'float', 260, 260, '水の中 ' + underwater + ' %', 150);
+      }
+      label('float', 'float', 415, 145, m.floats ? '浮く' : '沈む', 150, 'redPen');
+      shapes.anchors = { block: { x: 170, y: 265 }, formula: { x: 230, y: 395 } };
+    } else if (kind === 'matter-solution') {
+      slider('sugar', 'el:sugar', '砂糖 ' + m.sugar + ' g'); slider('water', 'el:beaker', '水 ' + m.water + ' g');
+      const b = T.layout.beaker, surface = b.y + b.height - m.total / 240 * 170;
+      vessel('beaker', 'el:beaker', b, surface);
+      shapes.liquid = { x: b.x, y: surface, width: b.width, height: b.y + b.height - surface };
+      const count = m.sugar / 5, cols = Math.ceil(Math.sqrt(count)), rows = Math.ceil(count / cols);
+      for (let i = 0; i < count; i++) {
+        const row = Math.floor(i / cols), rowCount = Math.min(cols, count - row * cols);
+        point('sugar-' + i, 'particles', b.x + b.width * (i % cols + 1) / (rowCount + 1),
+          surface + shapes.liquid.height * (row + 1) / (rows + 1));
+      }
+      label('concentration', 'label:formula', 170, 38, '濃度 ' + matter.percentText(m.percentTenths, m.exact) + ' %', 420, 'green');
+      label('total', 'label:total', 205, 140, '砂糖水 ' + m.total + ' g', 190).inside = ['beaker', 'beaker-water'];
+      label('particles', 'particles', 205, 200, '● ＝ 砂糖の粒（5 g で 1 つ）', 190, 'ray').below = true;
+      label('formula', 'label:formula', 15, 370, m.sugar + ' ÷ (' + m.sugar + ' ＋ ' + m.water + ') × 100 ' +
+        (m.exact ? '＝ ' : '≒ ') + matter.percentText(m.percentTenths, m.exact) + '〔%〕', 570);
+      shapes.anchors = { formula: { x: 300, y: 380 }, beaker: { x: 300, y: 240 } };
+    } else {
+      const base = T.layout.graph, g = compact ? { ...base, y: base.compactY, height: base.compactHeight } : base;
+      const sol = kind === 'matter-solubility';
+      const xy = (x, y) => ({ x: g.x + x / (sol ? 80 : 30) * g.width,
+        y: g.y - (y + (sol ? 0 : 20)) / (sol ? 170 : 120) * g.height });
+      shapes.graph = { ...g };
+      poly('axes', 'graph', [{ x: g.x, y: g.y - g.height }, { x: g.x, y: g.y }, { x: g.x + g.width, y: g.y }], 'text', 2);
+      const xs = sol ? [0, 20, 40, 60, 80] : [0, 10, 20, 30], ys = sol ? [0, 50, 100, 170] : [-20, 0, 50, 100];
+      xs.forEach((v, i) => { if (!compact || i === 0 || i === xs.length - 1) label('graph-x-' + v, 'graph', xy(v, 0).x - 12, 295, String(v), 70).tick = true; });
+      ys.forEach((v, i) => { if (!compact || i === 0 || i === ys.length - 1) label('graph-y-' + v, 'graph', 5, xy(0, v).y + 8, String(v), 70).tick = true; });
+      label('graph-y', 'graph', 10, sol ? 78 : 38, sol ? '100 g の水にとける量〔g〕' : '温度〔℃〕', 380);
+      slider(sol ? 'temperature' : 'minutes', 'graph', sol ? '温度〔℃〕' : '加熱した時間〔分〕');
+      if (sol) {
+        label('title', 'title', 12, 35, '再結晶: 冷やして結晶をとり出す', 580);
+        for (const name of ['kno3', 'nacl']) {
+          poly(name, 'graph-line:' + name, T.solubilities[name].map((v, i) => xy(i * 20, v)),
+            name === 'kno3' ? 'bluePen' : 'green', name === substance ? 4 : 2, name === 'nacl');
+          label(name, 'graph-line:' + name, name === 'kno3' ? 110 : 290, name === 'kno3' ? 145 : 270, T.names[name], name === 'kno3' ? 270 : 90);
+        }
+        line('added', 'graph-point', xy(0, m.added), xy(80, m.added), 'normal', true);
+        label('added', 'graph-point', 90, 193, 'とかした量 ' + m.added + ' g', 290);
+        const p = xy(m.temperature, m.solubility);
+        shapes.current = point('current', 'graph-point', p.x, p.y, 8, 'redPen');
+        line('temperature', 'graph-point', xy(m.temperature, 0), p, 'normal', true);
+        if (m.crystals) line('crystal-amount', 'crystals', xy(m.temperature, m.added), xy(m.temperature, m.dissolved), 'redPen', false, 6);
+        if (m.crystals) label('graph-crystals', 'crystals', 90, 243, '結晶 ' + m.crystals + ' g', 220, 'redPen');
+        const b = T.layout.solution; vessel('beaker', 'el:beaker', b, b.y + 35);
+        label('beaker', 'el:beaker', 420, 108, '水 100 g・' + m.temperature + ' ℃', 175);
+        label('dissolved', 'el:beaker', 430, 210, 'とけている ' + m.dissolved + ' g', 160, 'bluePen').inside = ['beaker', 'beaker-water'];
+        label('crystals', 'crystals', 425, 263, m.crystals ? '結晶 ' + m.crystals + ' g' : '結晶 なし', 170, 'redPen').inside = ['beaker', 'beaker-water'];
+        for (let i = 0; i < Math.ceil(m.crystals / 15); i++) rect('crystal-' + i, 'crystals',
+          { x: b.x + 10 + i * 21, y: b.y + b.height - 16, width: 13, height: 13 });
+      } else {
+        const nodes = [[0, -20], [1, 0], [9, 0], [19, 100], [30, 100]];
+        ['rise1', 'flat1', 'rise2', 'flat2'].forEach((name, i) => poly(name, 'graph-line:' + name, [xy(...nodes[i]), xy(...nodes[i + 1])]));
+        for (const [name, temp, text] of [['melting', 0, '融点 0 ℃'], ['boiling', 100, '沸点 100 ℃']]) {
+          line(name, 'label:' + name, xy(0, temp), xy(30, temp), 'normal', true);
+          label(name, 'label:' + name, 150, temp ? 85 : 230, text, 245, 'bluePen');
+        }
+        const p = xy(m.minutes, m.temperature); shapes.current = point('current', 'graph-point', p.x, p.y, 8, 'redPen');
+        label('current', 'graph-point', 410, 43, m.minutes + ' 分・' + m.temperature + ' ℃', 185, 'redPen');
+        const b = T.layout.model; shapes.model = { ...b }; rect('model', 'particles', b);
+        label('model', 'particles', 420, 105, '粒のモデル', 170);
+        label('state', 'particles', 420, 310, T.states[m.state], 175);
+        label('state-note', 'particles', 410, 355, { solid: '氷', melting: '氷がとけている途中', liquid: '水', boiling: '水が沸とうしている' }[m.state], 185);
+        for (let i = 0; i < 18; i++) {
+          const mixed = m.state === 'melting' || m.state === 'boiling', j = mixed ? i % 9 : i;
+          const solid = m.state === 'solid' || m.state === 'melting' && i < 9;
+          const gas = m.state === 'boiling' && i >= 9;
+          const cols = mixed ? 3 : 6, span = mixed ? b.width / 2 : b.width;
+          const x = b.x + (mixed && i >= 9 ? span : 0) + 13 + j % cols * (span - 26) / (cols - 1) + (solid ? 0 : Math.sin(j * 4) * 3);
+          const y = gas ? b.y + 18 + Math.floor(j / cols) * 44 : b.y + b.height - 18 - Math.floor(j / cols) * 22 + (solid ? 0 : Math.cos(j * 5) * 4);
+          point('particle-' + i, 'particles', x, y, 6, 'bluePen');
+        }
+        shapes.anchors = { model: { x: 490, y: 210 }, melting: xy(5, 0) };
+      }
+    }
+  }
+
   function trace(scene, layout) {
     const result = empty();
     const errors = validateScene(scene);
     if (errors.length) { result.notes.push('この図は表示できません', ...errors); return result; }
+    if (matterKind(scene.kind)) { traceMatter(scene, result, layout); return result; }
     if (picture.isKind(scene.kind)) { picture.trace(scene, result, layout); return result; }
     const tracers = { straight: traceStraight, reflect: traceReflect, 'mirror-image': traceMirrorImage,
       refract: traceRefract, lens: traceLens, 'lens-image': traceLensImage,
@@ -554,6 +722,7 @@
 
   function handles(scene) {
     if (validateScene(scene).length) return [];
+    if (matterKind(scene.kind)) return matterHandles(scene);
     const result = [];
     function push(e, handle, p, label) { result.push({ elementId: e.id, handle, x: p.x, y: p.y, label }); }
     for (const e of scene.elements) {
@@ -635,6 +804,16 @@
 
   function stepHandle(scene, elementId, handle, key) {
     if (validateScene(scene).length) return scene;
+    if (matterKind(scene.kind)) {
+      const h = handles(scene).find(h => h.elementId === elementId && h.handle === handle);
+      if (!h) return scene;
+      const vertical = T.layout[handle].vertical;
+      const increase = vertical ? 'ArrowUp' : 'ArrowRight', decrease = vertical ? 'ArrowDown' : 'ArrowLeft';
+      if (![increase, decrease].includes(key)) return scene;
+      const next = copy(scene), e = next.elements.find(e => e.id === elementId), r = T.ranges[handle];
+      e[handle] = clamp(e[handle] + (key === increase ? r.step : -r.step), r.min, r.max);
+      return next;
+    }
     return scene.kind.startsWith('force-') ? stepForceHandle(scene, elementId, handle, key) : stepSoundHandle(scene, elementId, handle, key);
   }
 
@@ -642,6 +821,12 @@
     if (!record(point) || !number(point.x) || !number(point.y)) return scene;
     if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle)) return scene;
     const next = copy(scene), e = next.elements.find(item => item.id === elementId);
+    if (matterKind(scene.kind)) {
+      const r = T.ranges[handle], l = T.layout[handle];
+      const fraction = l.vertical ? (l.y - clamp(point.y, l.y - l.length, l.y)) / l.length : (clamp(point.x, l.x, l.x + l.length) - l.x) / l.length;
+      e[handle] = r.min + Math.round(fraction * (r.max - r.min) / r.step) * r.step;
+      return next;
+    }
     if (scene.kind.startsWith('force-')) {
       let length;
       if (e.type === 'force') {
@@ -726,6 +911,11 @@
   }
 
   function setOption(scene, key, value) {
+    if (!validateScene(scene).length && matterKind(scene.kind)) {
+      const choices = scene.kind === 'matter-density' ? Object.keys(T.densities) : scene.kind === 'matter-solubility' ? Object.keys(T.solubilities) : [];
+      if (key !== 'substance' || !choices.includes(value)) return scene;
+      const next = copy(scene); next.options.substance = value; return next;
+    }
     if (!validateScene(scene).length && picture.isKind(scene.kind)) {
       const control = picture.controls(scene.kind, scene.options).find(c => c.key === key);
       if (!control?.enabled || !control.choices.some(c => c.value === value && c.enabled !== false) || scene.options[key] === value) return scene;

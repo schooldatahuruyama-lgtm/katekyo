@@ -8,6 +8,7 @@
   const scene = node ? require('./scene.js') : root.Hikari.scene;
   const entry = node ? require('./entry.js') : root.Hikari.entry;
   const boardView = node ? require('./board-view.js') : root.Hikari.boardView;
+  const viewMath = node ? require('./view-math.js') : root.Hikari.viewMath;
   const scripts = node ? require('../content/scripts-light.js') : root.Hikari.scripts;
   const voiceData = node ? require('../content/voice-light.js') : root.Hikari.voiceData;
   const scriptsSound = node ? require('../content/scripts-sound.js') : root.Hikari.scriptsSound;
@@ -22,7 +23,9 @@
   const voiceDataLife3 = node ? require('../content/voice-life3.js') : root.Hikari.voiceDataLife3;
   const scriptsBio2 = node ? require('../content/scripts-bio2.js') : root.Hikari.scriptsBio2;
   const voiceDataBio2 = node ? require('../content/voice-bio2.js') : root.Hikari.voiceDataBio2;
-  const content = { light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
+  const scriptsMatter1 = node ? require('../content/scripts-matter1.js') : root.Hikari.scriptsMatter1;
+  const voiceDataMatter1 = node ? require('../content/voice-matter1.js') : root.Hikari.voiceDataMatter1;
+  const content = { matter1: { scripts: scriptsMatter1, voiceData: voiceDataMatter1 }, light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
     force: { scripts: scriptsForce, voiceData: voiceDataForce }, bio1: { scripts: scriptsBio1, voiceData: voiceDataBio1 },
     bio2: { scripts: scriptsBio2, voiceData: voiceDataBio2 }, life3: { scripts: scriptsLife3, voiceData: voiceDataLife3 }, eco3: { scripts: scriptsEco3, voiceData: voiceDataEco3 } };
   const explain = node ? require('./explain.js') : root.Hikari.explain;
@@ -53,6 +56,10 @@
     'sound-wave': '白い丸で、振幅（上下）と振動数（左右）を変えられるよ。',
     'sound-string': '白い丸で、ことじとはじく強さを動かせるよ。下の切り替えもためそう。',
     'sound-speed': '白い丸で、見る人の位置を変えられるよ。',
+    'matter-density': '白い丸を左右に引くと体積が、下のボタンで物質が変えられるよ。',
+    'matter-solution': '左の白い丸で砂糖の量、右の白い丸で水の量を変えられるよ。',
+    'matter-solubility': '白い丸を左右に引くと、水溶液の温度を変えられるよ。',
+    'matter-state': '白い丸を左右に引くと、加熱した時間を変えられるよ。',
     'force-spring': '下のボタンで、おもりの数とばねを変えられるよ。',
     'force-arrow': '矢印の先の白い丸を引くと、力の大きさと向きを変えられるよ。',
     'force-balance': '白い丸で、左右の力の大きさを変えられるよ。下の切り替えもためそう。',
@@ -469,7 +476,7 @@
       function updateReadoutVisibility() {
         const angleStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
         const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-        const forceToken = { 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
+        const forceToken = { 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
         const first = (board.id.startsWith('bio-') || board.id.startsWith('life-') || board.id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) :
           angleStep >= 0 ? angleStep : labelStep >= 0 ? labelStep : steps.length - 1;
         const hidden = invalidScene || mode === 'start' || (mode === 'explain' && stepIndex < first);
@@ -490,8 +497,14 @@
         const key = JSON.stringify(values);
         if (readoutKey !== key) {
           readout.replaceChildren();
-          values.forEach((item, index) => element('span', board.id === 'force-balance' && index === 2 ?
-            (result.measures.state === 'balanced' ? 'balanced' : 'out') : item.tone, item.text, readout));
+          values.forEach((item, index) => {
+            const row = element('span', board.id === 'force-balance' && index === 2 ?
+              (result.measures.state === 'balanced' ? 'balanced' : 'out') : item.tone, undefined, readout);
+            viewMath.pictureTextChunks(item.text).forEach((chunk, i) => {
+              if (i) element('wbr', '', undefined, row);
+              element('span', 'picture-phrase', chunk, row);
+            });
+          });
           readoutKey = key;
         }
         const visibleNotes = result.notes.filter(note => !values.some(item => item.text === note));

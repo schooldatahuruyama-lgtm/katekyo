@@ -6,9 +6,9 @@
   const C = config.explain;
   const DRAW_KINDS = Object.freeze(['el', 'normal', 'axis', 'focus', 'shadow', 'image', 'image-label',
     'ray', 'angle', 'point', 'handles', 'controls', 'grid', 'wave', 'amplitude', 'period', 'vibration', 'sound-waves', 'distance', 'label',
-    'stretch', 'graph', 'graph-point', 'graph-line', 'application', 'force', 'direction', 'magnitude', 'pull', 'line', 'panel', 'title', 'side', 'ring']);
+    'stretch', 'graph', 'graph-point', 'graph-line', 'application', 'force', 'direction', 'magnitude', 'pull', 'line', 'panel', 'title', 'side', 'ring', 'float', 'particles', 'crystals']);
   const ELEMENTS = ['source', 'blocker', 'screen', 'object', 'eye', 'mirror', 'boundary', 'lens',
-    'tuning-fork', 'string', 'bridge', 'firework', 'listener', 'stand', 'spring', 'weights', 'box', 'card'];
+    'tuning-fork', 'string', 'bridge', 'firework', 'listener', 'stand', 'spring', 'weights', 'box', 'card', 'block', 'scale', 'tank', 'beaker', 'sugar'];
   const ARGS = {
     el: ELEMENTS,
     ray: ['edge', 'incident', 'reflected', 'refracted', 'to-mirror', 'to-eye', 'extension',
@@ -23,6 +23,9 @@
 
   function parseDraw(token) {
     if (typeof token !== 'string') return null;
+    const matter = /^(graph-line|label|point):(kno3|nacl|rise1|flat1|rise2|flat2|volume|formula|total|melting|boiling|model)$/.exec(token);
+    if (matter && (matter[1] === 'graph-line' ? ['kno3', 'nacl', 'rise1', 'flat1', 'rise2', 'flat2'].includes(matter[2]) :
+      matter[1] === 'label' ? ['volume', 'formula', 'total', 'melting', 'boiling'].includes(matter[2]) : ['formula', 'model', 'melting'].includes(matter[2]))) return { kind: matter[1], arg: matter[2] };
     const caption = /^(point|label):(caption:[1-3])$/.exec(token);
     if (caption) return { kind: caption[1], arg: caption[2] };
     const [kind, arg, extra] = token.split(':');
@@ -48,6 +51,18 @@
     const add = (type, ref) => items.push({ type, ref });
     const markText = m => add('text', { source: 'marks', key: m.key, field: 'text' });
     const handleRef = h => ({ source: 'handles', elementId: h.elementId, handle: h.handle });
+
+    if (result.matter) {
+      const p = result.matter;
+      if (kind === 'handles') knobs.forEach(h => add('handles', handleRef(h)));
+      if (kind === 'controls' || kind === 'point' && arg === 'controls') Object.keys(scene.options || {}).forEach(key =>
+        add(kind === 'controls' ? 'controls' : 'point', { source: 'options', key, ...(kind === 'point' ? { part: 'highlight' } : {}) }));
+      if (kind === 'point' && p.anchors[arg]) add('point', { source: 'matter', key: 'anchors', part: arg });
+      for (const [key, type] of [['rectangles', 'element'], ['lines', 'line'], ['polylines', 'line'], ['points', 'point']])
+        p[key].forEach((item, index) => { if (item.group === token) add(type, { source: 'matter', key, index }); });
+      marks.filter(m => m.group === token).forEach(markText);
+      return { kind, arg, items };
+    }
 
     if (result.picture) {
       const p = result.picture;
