@@ -1602,10 +1602,10 @@ for (const width of [264, 319, 375, 612, 1100]) {
       assertClear(boxes);
       assertLinesClear(data.labels, placed, lines, s);
       data.labels.forEach((label, i) => {
-        assert.equal(label.priority, label.id.startsWith('angle-name') ? 2 : label.id.startsWith('angle') || label.id.startsWith('tick-') ? 0 :
+        assert.equal(label.priority, label.matter && label.tick ? 0 : label.id.startsWith('angle-name') ? 2 : label.id.startsWith('angle') || label.id.startsWith('tick-') ? 0 :
           label.id.startsWith('handle') || label.id === 'mark-force' ? 1 : label.id.startsWith('image') ? 3 : 4);
         if (label.fixed) assert.equal(placed[i].hidden, false);
-        if (width >= 612 && !id.startsWith('life-') && (label.id.startsWith('mark-') || label.id.startsWith('handle-'))) {
+        if (width >= 612 && !id.startsWith('life-') && !label.matter && (label.id.startsWith('mark-') || label.id.startsWith('handle-'))) {
           assert.equal(placed[i].hidden, false, id + ': ' + label.text);
         }
         if (label.fixed || placed[i].hidden) return;
@@ -1715,6 +1715,7 @@ function screen(search = '', width = 600, options = {}) {
   doc.defaultView = win;
   const host = new Element('main');
   const context = vm.createContext({ document: doc, URL, Hikari: { config: require('../js/config.js'),
+    scriptsMatter1: require('../content/scripts-matter1.js'), voiceDataMatter1: require('../content/voice-matter1.js'),
     scriptsEco3: require('../content/scripts-eco3.js'), voiceDataEco3: require('../content/voice-eco3.js'),
     scriptsLife3: require('../content/scripts-life3.js'), voiceDataLife3: require('../content/voice-life3.js'),
     scriptsBio2: require('../content/scripts-bio2.js'), voiceDataBio2: require('../content/voice-bio2.js'),
@@ -1749,7 +1750,7 @@ for (const { id } of boards.list()) {
     const ui = screen(), board = boards.get(id);
     const renderer = ui.api.boardView.create(ui.host, board);
     assert.equal(ui.find(el => el.tagName === 'svg').attributes.viewBox, '0 0 600 420');
-    assert.ok(ui.find(el => el.tagName === ((id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
+    assert.ok(ui.find(el => el.tagName === (id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
     for (const handle of scene.handles(board.scene)) {
       const knob = ui.find(el => el.attributes['data-element-id'] === handle.elementId && el.attributes['data-handle'] === handle.handle);
       assert.equal(knob.attributes.tabindex, '0');
@@ -2090,7 +2091,7 @@ const scriptsBio1 = require('../content/scripts-bio1.js');
 const scriptsBio2 = require('../content/scripts-bio2.js');
 const scriptsLife3 = require('../content/scripts-life3.js');
 const scriptsEco3 = require('../content/scripts-eco3.js');
-const boardScripts = id => id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
+const boardScripts = id => id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
 const explain = require('../js/explain.js');
 const voiceData = require('../content/voice-light.js');
 const settle = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
@@ -2819,7 +2820,7 @@ for (const { id } of boards.list()) {
     const timeline = explain.buildTimeline(steps, board.scene, scene.trace(board.scene), scene.handles(board.scene), { readMs: steps.map(step => explain.readMs(step.lines.E)) });
     const seen = new Set([currentWords(ui)]), readoutStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
     const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-    const forceToken = { 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
+    const forceToken = { 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
     const firstReadout = (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) : readoutStep >= 0 ? readoutStep : labelStep >= 0 ? labelStep : steps.length - 1;
     const limit = timeline.total + steps.length * 100;
     for (let time = 0; time <= limit && !ui.find(el => el.className === 'explain-controls').hidden; time += 100) {
@@ -3394,7 +3395,7 @@ for (const id of ['reflect', 'sound-wave', 'sound-string', 'sound-speed', 'force
   });
 }
 
-for (const id of ['reflect', 'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance']) {
+for (const id of ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'reflect', 'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance']) {
   test(`${id}: 音声の読みこみ失敗・途中オフでも読む時間を待つ`, async () => {
     for (const failure of [true, false]) {
       const ui = screen('?board=' + id, 375, { fetch: async () => ({ ok: !failure, blob: async () => ({}) }) });
@@ -3787,7 +3788,7 @@ test('切り替えは全幅で折り返せる構造で、高さ44px以上・選�
   assert.match(css, /\.seg button\s*\{[^}]*min-height:\s*44px/);
   assert.match(css, /\.readout \.balanced\s*\{\s*color:\s*var\(--green\)/);
   assert.match(css, /\.readout \.out\s*\{\s*color:\s*var\(--red\)/);
-  for (const width of [319, 375, 768, 1100]) for (const id of ['force-spring', 'force-balance']) {
+  for (const width of [319, 375, 768, 1100]) for (const id of ['matter-density', 'matter-solubility', 'force-spring', 'force-balance']) {
     const ui = screen('?board=' + id, width); ui.api.app.start(ui.host); ui.button('説明をとばして、すぐ動かす').dispatch('click');
     const groups = elements(ui, el => el.className === 'seg');
     assert.equal(groups.length, id === 'force-spring' ? 2 : 1);
@@ -3991,13 +3992,24 @@ for (const width of [279, 335, 419]) for (const teacher of scripts.TEACHERS) {
   });
 }
 
-for (const width of [279, 700]) for (const id of ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']) for (const teacher of scripts.TEACHERS) {
+for (const width of [279, 700]) for (const id of ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']) for (const teacher of scripts.TEACHERS) {
   test(`${id}・先生${teacher.id}・${width}px: 全手を16ms刻みで描き、ペンが有限で最後は操作時と同じ絵になる`, () => {
     const { ui, board, renderer, calls } = animationBoard(id, width), steps = boardScripts(id).BOARDS[id];
     const result = bioResult(ui, board.scene);
     for (const step of steps) for (const token of step.draw) assert.ok(explain.resolve(token, board.scene, result, scene.handles(board.scene)).items.length, token);
+    if (id === 'matter-solution') {
+      const particles = explain.resolve('particles', board.scene, result, scene.handles(board.scene));
+      assert.equal(particles.items.filter(item => item.ref.source === 'matter' && item.ref.key === 'points').length, result.measures.sugar / 5);
+      assert.equal(particles.items.filter(item => item.ref.source === 'marks' && item.ref.key === 'particles').length, 1);
+      renderer.setState({ parts: [] });
+      const row = ui.find(el => el.attributes['data-matter-below'] === 'particles');
+      assert.ok(row.hidden);
+      renderer.setState(drawing(board, 'particles', 1));
+      assert.equal(row.hidden, false);
+      assert.equal(visibleElements(ui, el => el.tagName === 'circle' && el.attributes['data-matter']?.startsWith('sugar-')).length, result.measures.sugar / 5);
+    }
     const timeline = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene), {
-      clipSeconds: require('../content/voice-' + (id.startsWith('eco-') ? 'eco3' : id.startsWith('life-') ? 'life3' : 'bio2') + '.js').CLIPS[id][teacher.id].map(clip => clip[1]),
+      clipSeconds: require('../content/voice-' + (id.startsWith('matter-') ? 'matter1' : id.startsWith('eco-') ? 'eco3' : id.startsWith('life-') ? 'life3' : 'bio2') + '.js').CLIPS[id][teacher.id].map(clip => clip[1]),
     });
     const before = { ...calls };
     ui.mutations.length = 0;
@@ -4042,5 +4054,368 @@ for (const width of [279, 700]) for (const id of ['bio-photosynthesis', 'bio-dig
     assert.deepEqual(artSnapshot(), final);
     assert.deepEqual(visibleElements(ui, el => el.attributes['data-picture-below']).map(el => el.textContent), below);
     assert.equal(!!ui.find(el => el.attributes.class === 'handle'), scene.handles(board.scene).length > 0);
+  });
+}
+
+function matterVariants(id) {
+  const ranges = require('../js/config.js').matter.ranges;
+  let all = [boards.get(id).scene];
+  for (const h of scene.handles(all[0])) {
+    const r = ranges[h.handle];
+    all = all.flatMap(s => Array.from({ length: (r.max - r.min) / r.step + 1 }, (_, i) => {
+      const n = structuredClone(s); n.elements.find(e => e.id === h.elementId)[h.handle] = r.min + i * r.step; return n;
+    }));
+  }
+  if (all[0].options) all = all.flatMap(s => boards.get(id).controls[0].choices.map(c => scene.setOption(s, 'substance', c.value)));
+  return all;
+}
+
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['matter-solution', 'matter-state', 'matter-solubility']) {
+  test(`${id}: ${width}px 全配置で実表示の文字が粒・結晶・水面を避け、濃さの凡例は必ず下にある`, () => {
+    const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
+    const variants = matterVariants(id), unit = 600 / width;
+    assert.equal(variants.length, { 'matter-solution': 75, 'matter-state': 31, 'matter-solubility': 10 }[id]);
+    if (id === 'matter-solution') assert.ok(variants.some(s => s.elements[0].sugar === 50 && s.elements[0].water === 190));
+    for (const current of variants) {
+      renderer.setScene(current);
+      const result = scene.trace(current, { widthPx: width });
+      const texts = elements(ui, el => el.attributes['data-matter-text']);
+      const points = elements(ui, el => el.tagName === 'circle' && el.attributes['data-matter']).map(el => ({
+        x: Number(el.attributes.cx), y: Number(el.attributes.cy), r: Number(el.attributes.r) }));
+      const crystals = elements(ui, el => el.tagName === 'rect' && el.attributes['data-matter']?.startsWith('crystal-')).map(el => ({
+        left: Number(el.attributes.x) - unit, right: Number(el.attributes.x) + Number(el.attributes.width) + unit,
+        top: Number(el.attributes.y) - unit, bottom: Number(el.attributes.y) + Number(el.attributes.height) + unit }));
+      const surfaces = elements(ui, el => el.tagName === 'line' && el.attributes['data-matter']?.endsWith('-surface'));
+      assert.equal(points.length, result.matter.points.length);
+      assert.equal(crystals.length, result.matter.rectangles.filter(r => r.key.startsWith('crystal-')).length);
+      for (const el of texts) {
+        const box = { ...pictureBox(el), id: `${id}/${width}/${JSON.stringify(current.elements)}/${el.attributes['data-matter-text']}` };
+        assertCirclesClear(box, points);
+        for (const crystal of crystals) assert.equal(overlap(box, crystal), false, box.id);
+        for (const surface of surfaces) assert.equal(crossesLine(box, {
+          x1: Number(surface.attributes.x1), y1: Number(surface.attributes.y1),
+          x2: Number(surface.attributes.x2), y2: Number(surface.attributes.y2),
+        }, (Number(surface.attributes['stroke-width']) / 2 + 2) * unit), false, box.id);
+      }
+      if (id === 'matter-solution') {
+        assert.equal(texts.some(el => el.attributes['data-matter-text'] === 'particles' || el.textContent.includes('砂糖の粒')), false);
+        const rows = elements(ui, el => el.attributes['data-matter-below'] === 'particles');
+        assert.equal(rows.length, 1); assert.equal(rows[0].hidden, false);
+        assert.equal(rows[0].textContent, '● ＝ 砂糖の粒（5 g で 1 つ）');
+        assert.equal(rows[0].style.whiteSpace, 'nowrap');
+        assert.equal(rows[0].children.filter(el => el.className === 'picture-phrase').length, 1);
+        const particle = ui.find(el => el.attributes['data-matter'] === 'sugar-0');
+        assert.equal(rows[0].style.color, particle.attributes.fill);
+        const total = texts.find(el => el.attributes['data-matter-text'] === 'total');
+        if (total) {
+          const box = pictureBox(total), b = require('../js/config.js').matter.layout.beaker;
+          assert.ok(box.left > b.x && box.right < b.x + b.width && box.top > b.y && box.bottom < b.y + b.height);
+        } else assert.equal(elements(ui, el => el.attributes['data-matter-below'] === 'total').length, 1);
+      }
+      ui.mutations.length = 0;
+    }
+    renderer.destroy();
+  });
+}
+
+test('濃さの文字は液の中、水面より上、盤の下の順に配置し、粒の半径と水面を避ける', () => {
+  const size = view.sizes(600), board = boards.get('matter-solution'), result = scene.trace(board.scene);
+  const label = boardView.labelData(board, result, size).labels.find(l => l.id === 'mark-total');
+  const surface = boardView.lineData(board.scene, result).filter(l => l.y1 === result.matter.liquid.y && l.y2 === l.y1);
+  assert.equal(surface.length, 1); assert.equal(label.regions.length, 2);
+  const [liquid, air] = label.regions;
+  const place = obstacles => view.placeLabels([label], obstacles, size, surface)[0];
+  const liquidPlace = place([]);
+  assert.equal(liquidPlace.hidden, false);
+  assert.ok(view.labelBox({ ...label, ...liquidPlace }).top >= liquid.y);
+  const particles = [{ x: liquid.x + liquid.width / 2, y: liquid.y + liquid.height / 2, r: Math.hypot(liquid.width, liquid.height) / 2 }];
+  const airPlace = place(particles);
+  assert.equal(airPlace.hidden, false);
+  assert.ok(view.labelBox({ ...label, ...airPlace }).bottom <= air.y + air.height);
+  assert.equal(place([...particles, { left: air.x, right: air.x + air.width, top: air.y, bottom: air.y + air.height }]).hidden, true);
+});
+
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state']) {
+  test(`${id}: ${width}px 全配置の実表示で図の枠を避け、文字どうしと盤の端に4px以上あける`, () => {
+    const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
+    const unit = 600 / width, variants = matterVariants(id), layout = require('../js/config.js').matter.layout;
+    assert.equal(variants.length, { 'matter-density': 20, 'matter-solution': 75, 'matter-solubility': 10, 'matter-state': 31 }[id]);
+    for (const current of variants) {
+      renderer.setScene(current);
+      const result = scene.trace(current, { widthPx: width });
+      const texts = elements(ui, el => el.attributes['data-matter-text']), boxes = texts.map(pictureBox);
+      const frames = elements(ui, el => el.tagName === 'rect' && el.attributes['data-matter']).map(el => ({
+        key: el.attributes['data-matter'], x: Number(el.attributes.x), y: Number(el.attributes.y),
+        width: Number(el.attributes.width), height: Number(el.attributes.height), stroke: unit }));
+      const vessel = id === 'matter-density' ? layout.tank : id === 'matter-solution' ? layout.beaker : id === 'matter-solubility' ? layout.solution : null;
+      if (vessel) frames.push({ ...vessel, key: id === 'matter-density' ? 'tank' : 'beaker', stroke: 1.5 * unit });
+      for (const [i, box] of boxes.entries()) {
+        const key = texts[i].attributes['data-matter-text'], context = `${id}/${width}/${JSON.stringify(current.elements)}/${key}`;
+        assert.ok(Math.min(box.left, 600 - box.right, box.top, 420 - box.bottom) / unit >= 4 - 1e-8, context);
+        for (const other of boxes.slice(i + 1)) {
+          const dx = Math.max(0, box.left - other.right, other.left - box.right);
+          const dy = Math.max(0, box.top - other.bottom, other.top - box.bottom);
+          assert.ok(Math.hypot(dx, dy) / unit >= 4 - 1e-8, context);
+        }
+        for (const frame of frames) {
+          const inside = id === 'matter-density' && key === 'scale' && frame.key === 'scale' ||
+            (id === 'matter-solution' && ['total', 'particles'].includes(key) ||
+              id === 'matter-solubility' && ['dissolved', 'crystals'].includes(key)) && ['beaker', 'beaker-water'].includes(frame.key);
+          if (inside) continue;
+          assert.equal(overlap(box, { left: frame.x - frame.stroke, right: frame.x + frame.width + frame.stroke,
+            top: frame.y - frame.stroke, bottom: frame.y + frame.height + frame.stroke }), false, context + '/' + frame.key);
+        }
+        assert.ok(Number(texts[i].attributes['font-size']) / unit >= 16 - 1e-8, context);
+      }
+      if (id === 'matter-state') {
+        const keys = ['model', 'state', 'state-note'];
+        const shown = texts.filter(el => keys.includes(el.attributes['data-matter-text']));
+        const rows = elements(ui, el => el.attributes['data-matter-below'] === 'model');
+        if (shown.length) {
+          assert.equal(shown.length, 3); assert.equal(rows.length, 0);
+          for (const el of shown.filter(el => el.attributes['data-matter-text'] !== 'model'))
+            assert.ok(pictureBox(el).top > layout.model.y + layout.model.height);
+        } else {
+          assert.equal(rows.length, 1);
+          assert.equal(rows[0].textContent, '粒のモデル: ' + result.matter.labels.state.text + '（' + result.matter.labels['state-note'].text + '）');
+        }
+        if (width === 335 && current.elements[0].minutes === 5) assert.equal(rows.length, 1);
+      }
+      ui.mutations.length = 0;
+    }
+    renderer.destroy();
+  });
+}
+
+for (const width of [279, 700]) for (const teacher of scripts.TEACHERS) {
+  test(`物質: 先生${teacher.id}・${width}pxでpoint:modelが盤の下へ移った説明も指す`, () => {
+    const { ui, board, renderer } = animationBoard('matter-state', width);
+    const steps = boardScripts(board.id).BOARDS[board.id], result = scene.trace(board.scene, { widthPx: width });
+    const timeline = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene), {
+      clipSeconds: require('../content/voice-matter1.js').CLIPS[board.id][teacher.id].map(clip => clip[1]),
+    });
+    for (const step of steps) for (const token of step.draw)
+      assert.ok(explain.resolve(token, board.scene, result, scene.handles(board.scene)).items.length, token);
+    for (const step of timeline.steps) for (const time of [0, step.duration / 2, step.duration])
+      assert.doesNotThrow(() => renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time));
+    const shown = drawing(board, 'particles', 1), pointed = drawing(board, 'point:model', .5);
+    renderer.setState({ ...shown, parts: [...shown.parts, ...pointed.parts] });
+    const row = ui.find(el => el.attributes['data-matter-below'] === 'model');
+    if (width === 279) assert.ok(row);
+    if (row) {
+      assert.equal(row.hidden, false);
+      const highlight = row.children.find(el => el.className === 'picture-below-highlight');
+      assert.equal(highlight.hasAttribute('display'), false);
+      assert.ok(Number(highlight.style.opacity) > 0);
+    }
+    renderer.destroy();
+  });
+}
+
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state']) {
+  test(id + ': ' + width + 'px 全配置の文字とつまみが重ならず、16px・半径24px以上で盤内', () => {
+    const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board), size = view.sizes(width);
+    for (const current of matterVariants(id)) {
+      renderer.setScene(current);
+      const result = scene.trace(current, { widthPx: width }), data = boardView.labelData(board, result, size, scene.handles(current));
+      const places = view.placeLabels(data.labels, data.obstacles, size, boardView.lineData(current, result));
+      const boxes = data.labels.flatMap((l,i) => places[i].hidden ? [] : [view.labelBox({ ...l, ...places[i] })]);
+      boxes.forEach((box,i) => {
+        assert.ok(box.left >= -1e-8 && box.right <= 600 + 1e-8 && box.top >= -1e-8 && box.bottom <= 420 + 1e-8, data.labels[i].id);
+        boxes.slice(i + 1).forEach(other => assert.equal(overlap(box, other), false, data.labels[i].id));
+        scene.handles(current).forEach(h => assert.ok(Math.hypot(h.x - Math.max(box.left, Math.min(box.right, h.x)), h.y - Math.max(box.top, Math.min(box.bottom, h.y))) >= size.hitRadius - 1e-8));
+      });
+      const texts = elements(ui, el => el.attributes['data-matter-text']);
+      const below = elements(ui, el => el.attributes['data-matter-below']);
+      for (const mark of result.marks) {
+        const axis = result.matter.graph && ['graph-y', 'temperature', 'minutes'].includes(mark.key);
+        const matching = [...texts.filter(el => el.attributes['data-matter-text'] === mark.key),
+          ...below.filter(el => el.attributes['data-matter-below'] === mark.key || axis && el.attributes['data-matter-below'] === 'axes' ||
+            ['state', 'state-note'].includes(mark.key) && el.attributes['data-matter-below'] === 'model')];
+        assert.equal(matching.length, 1, mark.key);
+        assert.ok(matching[0].textContent.includes(mark.text));
+      }
+      for (const el of texts) {
+        assert.ok(Number(el.attributes['font-size']) / size.unitPerPx >= 16);
+        assert.equal(el.textContent, result.matter.labels[el.attributes['data-matter-text']].text);
+        assert.equal(el.attributes.display, undefined);
+      }
+      const hs = scene.handles(current);
+      assert.ok(size.hitRadius / size.unitPerPx >= 24 - 1e-10);
+      hs.forEach(h => assert.ok(h.x >= size.hitRadius && h.x <= 600 - size.hitRadius && h.y >= size.hitRadius && h.y <= 420 - size.hitRadius));
+      if (hs.length === 2) assert.ok(Math.hypot(hs[0].x - hs[1].x, hs[0].y - hs[1].y) > 2 * size.hitRadius);
+      const keys = elements(ui, el => el.attributes['data-handle']);
+      assert.equal(keys.length, hs.length);
+      for (const h of hs) {
+        const knob = ui.find(el => el.attributes['data-element-id'] === h.elementId && el.attributes['data-handle'] === h.handle);
+        for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+          renderer.setScene(current); knob.dispatch('keydown', { key });
+          assert.deepEqual(JSON.parse(JSON.stringify(board.scene)), scene.stepHandle(current, h.elementId, h.handle, key));
+        }
+      }
+      ui.mutations.length = 0;
+    }
+    renderer.destroy();
+  });
+}
+
+for (const id of ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state']) {
+  test(id + ': 全配置でつまみのポインター操作が端で止まり、NaNは無視する', () => {
+    const width = 279, ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
+    const svg = ui.find(el => el.tagName === 'svg');
+    for (const current of matterVariants(id)) for (const h of scene.handles(current)) {
+      for (const p of [{ x: -1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: NaN, y: 10 }, h]) {
+        renderer.setScene(current);
+        const knob = ui.find(el => el.attributes['data-element-id'] === h.elementId && el.attributes['data-handle'] === h.handle);
+        knob.dispatch('pointerdown', { pointerId: 7, clientX: 20 + h.x * width / 600, clientY: 40 + h.y * width / 600 });
+        assert.equal(svg.capture, 7);
+        svg.dispatch('pointermove', { pointerId: 7, clientX: 20 + p.x * width / 600, clientY: 40 + p.y * width / 600 });
+        svg.dispatch('pointerup', { pointerId: 7 });
+        assert.deepEqual(JSON.parse(JSON.stringify(board.scene)), scene.moveElement(current, h.elementId, h.handle, p));
+        assert.equal(svg.capture, null); ui.mutations.length = 0;
+      }
+    }
+    renderer.destroy();
+  });
+}
+
+test('matter-state: 4本の線は台本の順に左から現れ、説明中は5分の配置を保つ', () => {
+  const { ui, board, renderer } = animationBoard('matter-state', 279);
+  const steps = boardScripts(board.id).BOARDS[board.id], result = scene.trace(board.scene, { widthPx: 279 });
+  const tl = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene));
+  for (const [key, at] of [['rise1', 1], ['flat1', 2], ['rise2', 4], ['flat2', 5]]) {
+    renderer.setState(explain.stateAt(tl, at - 1, Infinity));
+    assert.equal(visibleElements(ui, el => el.attributes['data-matter'] === key).length, 0);
+    const part = tl.steps[at].parts.find(p => p.token === 'graph-line:' + key);
+    renderer.setState(explain.stateAt(tl, at, part.start + part.duration / 2));
+    const line = ui.find(el => el.attributes['data-matter'] === key);
+    assert.ok(visible(line)); assert.ok(Number(line.attributes['stroke-dashoffset']) > 0);
+    renderer.setState(explain.stateAt(tl, at, Infinity));
+    assert.equal(line.attributes['stroke-dashoffset'], undefined);
+    assert.equal(board.scene.elements[0].minutes, 5);
+  }
+  renderer.destroy();
+});
+
+test('単位の折り返し: 空・長い文・数と単位を壊さず、許可された区切りだけで分ける', () => {
+  const samples = ['', '空白のない長い文はそのまま一つのかたまりにする', '20 cm³', '54.0 g', '40 ℃', '1.00 g/cm³', '20 %',
+    '水（密度 1.00 g/cm³）', 'アルミニウム 20 cm³', '温度 −20 ℃・質量 54.0 g', '濃度 約 20 %'];
+  for (const text of samples) for (const width of [1, 40, 80, 279, 335, 375]) {
+    for (const rows of [view.pictureTextChunks(text), view.matterTextLines(text, width, 16), view.wrapPictureText(text, width, 16)]) {
+      assert.equal(rows.join(''), text);
+      let at = 0;
+      for (const row of rows.slice(0, -1)) {
+        at += row.length;
+        assert.ok(/[\s・。、]$/.test(text.slice(0, at)) || /^[（(]/.test(text.slice(at)));
+        assert.doesNotMatch(text.slice(0, at), /\d\s+$/);
+        assert.doesNotMatch(text.slice(at), /^(?:g|cm³|\/cm³|℃|%)(?:\s|）|$)/);
+      }
+    }
+  }
+  for (const text of ['20 cm³', '54.0 g', '40 ℃', '1.00 g/cm³', '20 %'])
+    assert.deepEqual(view.matterTextLines(text, 1, 16), [text]);
+});
+
+test('既存25盤も盤内・below・読み出しを許可された区切りだけで折り返す', () => {
+  function check(text, rows) {
+    assert.equal(rows.join(''), text);
+    let at = 0;
+    for (const row of rows.slice(0, -1)) {
+      at += row.length;
+      assert.ok(/[\s・。、]$/.test(text.slice(0, at)) || /^[（(]/.test(text.slice(at)), text);
+      assert.doesNotMatch(text.slice(0, at), /\d\s+$/, text);
+    }
+  }
+  for (const width of [279, 335, 375]) for (const { id } of boards.list()) {
+    const ui = openBio(id, width), current = ui.current(), result = scene.trace(current, { widthPx: width, compact: true });
+    const data = boardView.labelData({ scene: current }, result, view.sizes(width));
+    for (const label of data.labels) if (label.lines) check(label.text, label.lines);
+    for (const el of elements(ui, el => el.attributes['data-picture-below']))
+      check(el.textContent, el.children.filter(c => c.className === 'picture-phrase').map(c => c.textContent));
+    const readout = ui.find(el => el.className === 'readout');
+    for (const el of readout.children) {
+      const chunks = el.children.filter(c => c.className === 'picture-phrase');
+      assert.ok(chunks.length);
+      check(el.textContent, chunks.map(c => c.textContent));
+    }
+  }
+});
+
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['matter-solubility', 'matter-state']) {
+  test(`${id}: ${width}px 全配置の実際の文字が線の太さ＋2px・現在点・軸・つまみを避け、下にも欠落なく表示`, () => {
+    const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board), size = view.sizes(width);
+    for (const current of matterVariants(id)) {
+      renderer.setScene(current);
+      const result = scene.trace(current, { widthPx: width }), shapes = result.matter;
+      const lines = shapes.lines.flatMap(l => [{ ...l, a: l.from, b: l.to }]);
+      for (const l of shapes.polylines) l.points.slice(1).forEach((p, i) => lines.push({ ...l, a: l.points[i], b: p }));
+      const texts = elements(ui, el => el.attributes['data-matter-text']), boxes = texts.map(pictureBox);
+      const below = elements(ui, el => el.attributes['data-matter-below']);
+      for (const [i, box] of boxes.entries()) {
+        const key = texts[i].attributes['data-matter-text'];
+        assert.ok(box.left >= 0 && box.right <= 600 && box.top >= 0 && box.bottom <= 420, key);
+        assert.ok(Number(texts[i].attributes['font-size']) / size.unitPerPx >= 16);
+        boxes.slice(i + 1).forEach(other => assert.equal(overlap(box, other), false, key));
+        for (const l of lines) assert.equal(crossesLine(box, { x1: l.a.x, y1: l.a.y, x2: l.b.x, y2: l.b.y },
+          (l.width / 2 + 2) * size.unitPerPx), false, key + ' / ' + l.key);
+        assertCirclesClear(box, [{ ...shapes.current, r: shapes.current.radius }, ...scene.handles(current).map(h => ({ ...h, r: size.hitRadius }))]);
+        if (['graph-y', 'temperature', 'minutes'].includes(key)) {
+          const g = shapes.graph;
+          assert.equal(overlap(box, { left: g.x, right: g.x + g.width, top: g.y - g.height, bottom: g.y }), false);
+        }
+      }
+      const axisKeys = ['graph-y', id === 'matter-solubility' ? 'temperature' : 'minutes'];
+      for (const mark of result.marks) {
+        const shown = texts.filter(el => el.attributes['data-matter-text'] === mark.key);
+        const rows = below.filter(el => el.attributes['data-matter-below'] === mark.key || axisKeys.includes(mark.key) && el.attributes['data-matter-below'] === 'axes' ||
+          ['state', 'state-note'].includes(mark.key) && el.attributes['data-matter-below'] === 'model');
+        assert.equal(shown.length + rows.length, 1, mark.key);
+        assert.ok([...shown, ...rows][0].textContent.includes(mark.text));
+      }
+      if (width < 420 || below.some(el => el.attributes['data-matter-below'] === 'axes')) {
+        assert.equal(texts.some(el => axisKeys.includes(el.attributes['data-matter-text'])), false);
+        assert.equal(below.find(el => el.attributes['data-matter-below'] === 'axes').textContent,
+          '横の軸: ' + shapes.labels[axisKeys[1]].text + '／たての軸: ' + shapes.labels['graph-y'].text);
+      }
+      if (id === 'matter-solubility' && result.measures.crystals === 0) {
+        assert.equal(elements(ui, el => ['crystal-amount', 'graph-crystals'].includes(el.attributes['data-matter'] || el.attributes['data-matter-text'] || el.attributes['data-matter-below'])).length, 0);
+        assert.ok([...texts, ...below].some(el => el.textContent === '結晶 なし'));
+        assert.ok(boards.readout(id, result.measures, current).some(row => row.text === '出てきた結晶 0 g'));
+      }
+      ui.mutations.length = 0;
+    }
+    renderer.destroy();
+  });
+}
+
+for (const width of [279, 335, 375]) for (const id of ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state']) {
+  test(`${id}: ${width}px 全配置で盤内・below・読み出しの数と単位が分断されない`, () => {
+    const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
+    const units = /[−-]?\d+(?:\.\d+)? (?:g\/cm³|cm³|g|℃|%|分)/g;
+    for (const current of matterVariants(id)) {
+      renderer.setScene(current);
+      const result = scene.trace(current, { widthPx: width });
+      for (const el of elements(ui, el => el.attributes['data-matter-text'] || el.attributes['data-matter-below'])) {
+        const rows = el.children.filter(c => c.tagName === 'tspan' || c.className === 'picture-phrase').map(c => c.textContent);
+        for (const match of el.textContent.match(units) || []) assert.ok(rows.some(row => row.includes(match)), match);
+      }
+      for (const item of boards.readout(id, result.measures, current)) {
+        const rows = view.pictureTextChunks(item.text);
+        assert.equal(rows.join(''), item.text);
+        for (const match of item.text.match(units) || []) assert.ok(rows.some(row => row.includes(match)), match);
+      }
+      if (id === 'matter-density') {
+        const surface = ui.find(el => el.attributes['data-matter'] === 'immersed-surface');
+        const rows = elements(ui, el => ['above-water', 'under-water'].includes(el.attributes['data-matter-text'] || el.attributes['data-matter-below']));
+        assert.equal(!!surface, result.measures.floats); assert.equal(rows.length, result.measures.floats ? 2 : 0);
+        if (surface) {
+          assert.equal(Number(surface.attributes.y1), result.matter.tank.surfaceY);
+          assert.equal(Number(surface.attributes.y2), result.matter.tank.surfaceY);
+          assert.deepEqual(rows.map(el => el.textContent).sort(), result.measures.substance === 'ice' ? ['水の上 8 %', '水の中 92 %'] : ['水の上 50 %', '水の中 50 %']);
+        }
+      }
+      ui.mutations.length = 0;
+    }
+    renderer.destroy();
   });
 }

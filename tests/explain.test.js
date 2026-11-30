@@ -6,7 +6,7 @@ const explain = require('../js/explain.js');
 const scene = require('../js/scene.js');
 const boards = require('../js/boards.js');
 const scripts = { BOARDS: { ...require('../content/scripts-light.js').BOARDS, ...require('../content/scripts-sound.js').BOARDS,
-  ...require('../content/scripts-force.js').BOARDS, ...require('../content/scripts-bio1.js').BOARDS, ...require('../content/scripts-bio2.js').BOARDS,
+  ...require('../content/scripts-force.js').BOARDS, ...require('../content/scripts-matter1.js').BOARDS, ...require('../content/scripts-bio1.js').BOARDS, ...require('../content/scripts-bio2.js').BOARDS,
   ...require('../content/scripts-life3.js').BOARDS, ...require('../content/scripts-eco3.js').BOARDS } };
 
 function near(a, b) { assert.ok(Math.abs(a - b) < 1e-7, `${a} ≈ ${b}`); }
@@ -176,7 +176,7 @@ test('音の複合参照は形とラベルをそろえ、弧は内から外へ�
 test('draw の種類と引数を読み取り、知らない指定や文字列以外を拒む', () => {
   assert.deepEqual(explain.DRAW_KINDS, ['el', 'normal', 'axis', 'focus', 'shadow', 'image', 'image-label',
     'ray', 'angle', 'point', 'handles', 'controls', 'grid', 'wave', 'amplitude', 'period', 'vibration', 'sound-waves', 'distance', 'label',
-    'stretch', 'graph', 'graph-point', 'graph-line', 'application', 'force', 'direction', 'magnitude', 'pull', 'line', 'panel', 'title', 'side', 'ring']);
+    'stretch', 'graph', 'graph-point', 'graph-line', 'application', 'force', 'direction', 'magnitude', 'pull', 'line', 'panel', 'title', 'side', 'ring', 'float', 'particles', 'crystals']);
   assert.deepEqual(explain.parseDraw('ray:incident'), { kind: 'ray', arg: 'incident' });
   assert.deepEqual(explain.parseDraw('normal'), { kind: 'normal', arg: null });
   for (const token of ['', 'nope', 12, null, undefined, {}, 'ray', 'ray:', 'ray:unknown',
@@ -197,6 +197,7 @@ function checkRef(item, s, result, handles) {
     assert.ok(result.sound[ref.key]);
     if (ref.index !== undefined) assert.ok(result.sound[ref.key][ref.index]);
   }
+  else if (ref.source === 'matter') assert.ok(ref.index === undefined ? result.matter[ref.key][ref.part] : result.matter[ref.key][ref.index]);
   else if (ref.source === 'picture') assert.ok(result.picture[ref.key][ref.index]);
   else if (ref.source === 'force') {
     let shape = result.force[ref.key];
@@ -401,6 +402,10 @@ function displayedText(item, result, handles) {
 }
 
 const keyWords = {
+  'matter-density': [[], [], [], [], [], [], [], [], []],
+  'matter-solution': [[], [], [], [], [], [], [], []],
+  'matter-solubility': [[], [], [], [], [], [], [], [], []],
+  'matter-state': [[], [], [], [], [], [], [], [], []],
   'eco-pyramid': [[], [], [], [], [], [], [], [], []],
   'eco-carbon': [[], [], [], [], [], [], [], [], []],
   'life-division': [[], [], [], [], [], [], [], [], []],

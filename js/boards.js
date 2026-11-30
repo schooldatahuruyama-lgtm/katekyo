@@ -5,6 +5,7 @@
   const config = typeof module === 'object' && module.exports ? require('./config.js') : root.Hikari.config;
   const scene = typeof module === 'object' && module.exports ? require('./scene.js') : root.Hikari.scene;
   const force = typeof module === 'object' && module.exports ? require('./force.js') : root.Hikari.force;
+  const matter = typeof module === 'object' && module.exports ? require('./matter.js') : root.Hikari.matter;
   const S = config.sound;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const UNITS = [
@@ -13,6 +14,7 @@
     { id: 'sound', title: '中 1 音の世界', teacher: 'E', boards: ['sound-wave', 'sound-string', 'sound-speed'] },
     { id: 'force', title: '中 1 力の世界', teacher: 'E', boards: ['force-spring', 'force-arrow', 'force-balance'] },
     { id: 'bio1', title: '中 1 生物の観察と分類', teacher: 'E', boards: ['bio-flower', 'bio-plants', 'bio-animals'] },
+    { id: 'matter1', title: '中 1 身のまわりの物質', teacher: 'E', boards: ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state'] },
     { id: 'bio2', title: '中 2 生物の体のつくりとはたらき', teacher: 'E', boards: ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex'] },
     { id: 'life3', title: '中 3 生命の連続性', teacher: 'E', boards: ['life-division', 'life-reproduction', 'life-heredity', 'life-generations'] },
     { id: 'eco3', title: '中 3 自然と人間', teacher: 'E', boards: ['eco-pyramid', 'eco-carbon'] },
@@ -370,6 +372,48 @@
       ] }
   );
 
+  data.push(
+    { id: 'matter-density', title: '密度', question: '同じ体積でも、重さがちがうのはなぜ？', heading: '体積と質量から、密度を考えよう',
+      intro: '物質 1 cm³ あたりの質量を密度といいます。体積と物質を変えて、質量と、水に浮くか沈むかをしらべましょう。',
+      scene: { id: 'matter-density-basic', kind: 'matter-density', elements: [{ id: 'block', type: 'block', volume: 20 }, { id: 'tank', type: 'tank' }], options: { substance: 'aluminum' }},
+      controls: [{ key: 'substance', label: '物質', choices: [{ value: 'aluminum', label: 'アルミニウム' }, { value: 'iron', label: '鉄' }, { value: 'ice', label: '氷' }, { value: 'wood', label: '木' }] }],
+      prompts: [
+        { id: 'density-1', text: '物質を鉄、体積を 10 cm³ にして、質量をたしかめよう。', when: { all: [{ measure: 'substance', op: 'is', value: 'iron' }, { measure: 'volume', op: 'is', value: 10 }] } },
+        { id: 'density-2', text: '物質を氷にして、水に浮くことをたしかめよう。', when: { all: [{ measure: 'substance', op: 'is', value: 'ice' }] } },
+        { id: 'density-3', text: '木の体積を 50 cm³ にして、質量を 25.0 g にしよう。', when: { all: [{ measure: 'substance', op: 'is', value: 'wood' }, { measure: 'volume', op: 'is', value: 50 }] } }
+      ] },
+    { id: 'matter-solution', title: '水溶液の濃さ', question: '水溶液の濃さは、どう表す？', heading: '砂糖と水の量から、濃さをもとめよう',
+      intro: '水溶液の濃さは、質量パーセント濃度で表します。砂糖（溶質）と水（溶媒）の量を変えて、濃度をしらべましょう。',
+      scene: { id: 'matter-solution-basic', kind: 'matter-solution', elements: [{ id: 'beaker', type: 'beaker', sugar: 20, water: 80 }] },
+      controls: [],
+      prompts: [
+        { id: 'solution-1', text: '砂糖 10 g、水 90 g にして、濃度を 10 % にしよう。', when: { all: [{ measure: 'sugar', op: 'is', value: 10 }, { measure: 'water', op: 'is', value: 90 }] } },
+        { id: 'solution-2', text: '濃度がちょうど 25 % になる組み合わせを見つけよう。', when: { all: [{ measure: 'percentTenths', op: 'is', value: 250 }, { measure: 'exact', op: 'is', value: true }] } },
+        { id: 'solution-3', text: '砂糖 30 g で、濃度を 15 % にしよう。', when: { all: [{ measure: 'sugar', op: 'is', value: 30 }, { measure: 'percentTenths', op: 'is', value: 150 }, { measure: 'exact', op: 'is', value: true }] } }
+      ] },
+    { id: 'matter-solubility', title: '溶解度と再結晶', question: '冷やすと、とけていた物質が出てくるのはなぜ？', heading: '冷やして、結晶をとり出そう',
+      intro: '水 100 g にとける物質の量（溶解度）は、温度で変わります。熱い水にとかした水溶液を冷やして、出てくる結晶の量をしらべましょう。',
+      scene: { id: 'matter-solubility-basic', kind: 'matter-solubility', elements: [{ id: 'solution', type: 'solution', temperature: 40 }], options: { substance: 'kno3' }},
+      controls: [{ key: 'substance', label: '物質', choices: [{ value: 'kno3', label: '硝酸カリウム' }, { value: 'nacl', label: '食塩' }] }],
+      prompts: [
+        { id: 'solubility-1', text: '硝酸カリウムを 0 ℃ まで冷やして、結晶の量をたしかめよう。', when: { all: [{ measure: 'substance', op: 'is', value: 'kno3' }, { measure: 'temperature', op: 'is', value: 0 }] } },
+        { id: 'solubility-2', text: '硝酸カリウムの結晶が出ない温度を見つけよう。', when: { all: [{ measure: 'substance', op: 'is', value: 'kno3' }, { measure: 'crystals', op: 'is', value: 0 }] } },
+        { id: 'solubility-3', text: '物質を食塩にして、冷やしても結晶が出ないことをたしかめよう。', when: { all: [{ measure: 'substance', op: 'is', value: 'nacl' }, { measure: 'temperature', op: 'is', value: 0 }] } }
+      ] },
+    { id: 'matter-state', title: '状態変化と温度', question: '氷を熱し続けると、温度はどう変わる？', heading: '氷を熱して、温度の変わり方を見よう',
+      intro: '氷を同じ強さで熱し続けたときの温度の変化です。温度が変わらない所で、何が起きているかを見ましょう。',
+      scene: { id: 'matter-state-basic', kind: 'matter-state', elements: [{ id: 'heating', type: 'heating', minutes: 5 }] },
+      controls: [],
+      prompts: [
+        { id: 'state-1', text: '加熱した時間を 14 分にして、水の温度をたしかめよう。', when: { all: [{ measure: 'minutes', op: 'is', value: 14 }] } },
+        { id: 'state-2', text: '沸とうして、温度が変わらなくなる所を見つけよう。', when: { all: [{ measure: 'state', op: 'is', value: 'boiling' }] } },
+        { id: 'state-3', text: '0 分にもどして、氷の温度をたしかめよう。', when: { all: [{ measure: 'minutes', op: 'is', value: 0 }] } }
+      ] }
+  );
+
+  const order = UNITS.flatMap(unit => unit.boards);
+  data.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+
   function list() {
     return UNITS.flatMap(unit => unit.boards.map(id => data.find(board => board.id === id)).filter(Boolean)
       .map(({ id, title, question }) => ({ id, title, question, unit: unit.id })));
@@ -429,6 +473,11 @@
         return scene.validateScene(board.scene).length || board.scene.kind !== id ? [] : forceControls(id);
       },
     });
+    if (id.startsWith('matter-')) Object.defineProperty(board, 'controls', {
+      enumerable: true, configurable: true, get() {
+        return scene.validateScene(board.scene).length || board.scene.kind !== id ? [] : JSON.parse(JSON.stringify(original.controls));
+      },
+    });
     return board;
   }
 
@@ -470,6 +519,26 @@
       if (!Number.isFinite(value) || !Number.isFinite(base) || base <= 0) return null;
       const result = value / base;
       return Number.isFinite(result) ? result : null;
+    }
+    if (id.startsWith('matter-')) {
+      const expected = id === 'matter-density' ? matter.density(measures.substance, measures.volume) :
+        id === 'matter-solution' ? matter.solution(measures.sugar, measures.water) :
+          id === 'matter-solubility' ? matter.solubility(measures.substance, measures.temperature) : matter.heating(measures.minutes);
+      if (!expected || Object.keys(expected).some(key => measures[key] !== expected[key])) return [];
+    }
+    if (id === 'matter-density') {
+      text('密度 ' + matter.densityText(measures.density100) + ' g/cm³');
+      text('質量 ' + matter.tenthsText(measures.massTenths) + ' g'); text(measures.floats ? '水に浮く' : '水に沈む');
+    }
+    if (id === 'matter-solution') {
+      text('砂糖 ' + measures.sugar + ' g'); text('砂糖水 ' + measures.total + ' g');
+      text('濃度 ' + matter.percentText(measures.percentTenths, measures.exact) + ' %');
+    }
+    if (id === 'matter-solubility') {
+      text('温度 ' + measures.temperature + ' ℃'); text('とけている量 ' + measures.dissolved + ' g'); text('出てきた結晶 ' + measures.crystals + ' g');
+    }
+    if (id === 'matter-state') {
+      text('加熱した時間 ' + measures.minutes + ' 分'); text('温度 ' + measures.temperature + ' ℃'); text('状態 ' + config.matter.states[measures.state]);
     }
     const elements = currentScene?.elements || [];
     if (id === 'eco-pyramid' && record(measures.changed)) {

@@ -121,11 +121,33 @@
   function pictureTextWidth(text, fontSize) {
     return Array.from(text).reduce((n, c) => n + (/^[\x20-\x7e]$/.test(c) ? .6 : 1), 0) * fontSize;
   }
+  // 物質の盤は単位を含む長い式も折り返し、文字を省略しない。
+  function matterTextLines(text, width, fontSize) {
+    const rows = []; let row = '';
+    for (const token of pictureTextChunks(text)) {
+      if (row && pictureTextWidth(row + token, fontSize) > width) { rows.push(row); row = ''; }
+      row += token;
+    }
+    if (row) rows.push(row);
+    return rows;
+  }
+  function polylinePoint(points, fraction) {
+    const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+    let distance = lengths.reduce((a, b) => a + b, 0) * Math.max(0, Math.min(1, fraction));
+    for (let i = 0; i < lengths.length; i++) {
+      if (distance <= lengths[i] && lengths[i] > 0) {
+        const t = distance / lengths[i];
+        return { x: points[i].x + (points[i + 1].x - points[i].x) * t, y: points[i].y + (points[i + 1].y - points[i].y) * t };
+      }
+      distance -= lengths[i];
+    }
+    return points[points.length - 1];
+  }
   function pictureTextChunks(text) {
     const chunks = [];
     let start = 0;
     for (let i = 1; i < text.length; i++) {
-      if ((/[\s・。、]/u.test(text[i - 1]) || /[（(]/u.test(text[i])) && text.slice(start, i).trim().length > 2) {
+      if (textBreak(text, i) && text.slice(start, i).trim().length > 2) {
         chunks.push(text.slice(start, i)); start = i;
       }
     }
@@ -134,11 +156,16 @@
     else if (rest) chunks.push(rest);
     return chunks;
   }
+  // 数の直後の空白は単位とつなぐ。単位や語の途中には切れ目を作らない。
+  function textBreak(text, i) {
+    if (/\d\s+$/u.test(text.slice(0, i))) return false;
+    return /[\s・。、]/u.test(text[i - 1]) || text[i] === '（';
+  }
   function wrapPictureText(text, width, fontSize) {
     if (pictureTextWidth(text, fontSize) <= width) return [text];
     const candidates = [];
     for (let i = 1; i < text.length; i++) {
-      if (!/[\s・。、]/u.test(text[i - 1]) && !/[（(]/u.test(text[i])) continue;
+      if (!textBreak(text, i)) continue;
       const rows = [text.slice(0, i), text.slice(i)];
       if (rows.some(row => Array.from(row.trim()).length <= 2)) continue;
       const widest = Math.max(...rows.map(row => pictureTextWidth(row, fontSize)));
@@ -195,10 +222,15 @@
     function withinBoard(box) {
       return box.left >= 0 && box.right <= config.width && box.top >= 0 && box.bottom <= config.height;
     }
-    function fits(box) {
-      return withinBoard(box) && !occupied.some(other => overlaps(box, other)) &&
+    function fits(box, label) {
+      const b = label?.bounds;
+      const gap = label?.matter ? 4 * size.unitPerPx : 0;
+      const spaced = { left: box.left - gap, right: box.right + gap, top: box.top - gap, bottom: box.bottom + gap };
+      return withinBoard(spaced) && !occupied.some(other => overlaps(spaced, other)) &&
+        (!b || box.left >= b.x && box.right <= b.x + b.width && box.top >= b.y && box.bottom <= b.y + b.height) &&
+        !(label?.avoidBoxes || []).some(other => overlaps(box, other)) &&
         !boxes.some(other => overlaps(box, other)) &&
-        !segments.some(line => crossesBox(line, box, 3 * size.unitPerPx)) &&
+        !segments.some(line => crossesBox(line, box, (line.width ? line.width / 2 + 2 : 3) * size.unitPerPx)) &&
         !circles.some(circle => {
           const x = Math.max(box.left, Math.min(box.right, circle.x));
           const y = Math.max(box.top, Math.min(box.bottom, circle.y));
@@ -209,6 +241,28 @@
       placed[index] = { id: label?.id, x: label?.x, y: label?.y, anchor: label?.anchor || 'start', hidden: true };
       if (!label || typeof label.text !== 'string' || !label.text.trim() ||
           ![label.x, label.y, label.fontSize].every(Number.isFinite) || label.fontSize <= 0) continue;
+      if (label.below) continue;
+      // 液の中を先に探し、収まらなければ水面より上、それもだめなら盤の下へ渡す。
+      if (label.matter && label.regions) {
+        const own = labelBox(label), width = own.right - own.left, height = own.bottom - own.top;
+        for (const bounds of label.regions) {
+          if (width > bounds.width || height > bounds.height) continue;
+          const right = bounds.x + bounds.width - width, bottom = bounds.y + bounds.height - height;
+          const x = Math.max(bounds.x, Math.min(right, own.left)), y = Math.max(bounds.y, Math.min(bottom, own.top));
+          const xs = new Set([x, right]), ys = new Set([y, bottom]);
+          for (let left = bounds.x; left <= right; left += 8) xs.add(left);
+          for (let top = bounds.y; top <= bottom; top += 8) ys.add(top);
+          const candidates = [...xs].flatMap(left => [...ys].map(top => ({ x: left, y: top + label.fontSize, anchor: 'start' })))
+            .sort((a, b) => Math.hypot(a.x - x, a.y - y - label.fontSize) - Math.hypot(b.x - x, b.y - y - label.fontSize));
+          const candidate = candidates.find(p => fits(labelBox({ ...label, ...p }), { ...label, bounds }));
+          if (!candidate) continue;
+          occupied.push(labelBox({ ...label, ...candidate })); placed[index] = { id: label.id, ...candidate, hidden: false }; break;
+        }
+        continue;
+      }
+      if (label.matter && fits(labelBox(label), label)) {
+        occupied.push(labelBox(label)); placed[index].hidden = false; continue;
+      }
       // 角度の数字は隠さない。端へ寄せて数字同士が重なる場合は、空いている辺へずらす。
       if (label.fixed) {
         const box = labelBox({ ...label, ...placed[index] });
@@ -261,6 +315,20 @@
       });
       if (label.alternatives) candidates.unshift(...label.alternatives);
       if (label.preferOwn) candidates.unshift({ x: label.x, y: label.y, anchor: label.anchor || 'start' });
+      if (label.matter) {
+        const own = labelBox(label), width = own.right - own.left, height = own.bottom - own.top;
+        const gap = 4 * size.unitPerPx + 1e-7;
+        const x = Math.max(gap, Math.min(config.width - width - gap, own.left));
+        const y = Math.max(gap, Math.min(config.height - height - gap, own.top));
+        const xs = [x, gap, config.width - width - gap, ...occupied.flatMap(b => [b.left - width - gap, b.right + gap])];
+        const ys = [y, gap, config.height - height - gap, ...occupied.flatMap(b => [b.top - height - gap, b.bottom + gap])];
+        const local = xs.flatMap(left => ys.map(top => ({ x: left, y: top + label.fontSize, anchor: 'start' })))
+          .sort((a, b) => Math.hypot(a.x - x, a.y - y - label.fontSize) - Math.hypot(b.x - x, b.y - y - label.fontSize));
+        const candidate = local.find(p => fits(labelBox({ ...label, ...p }), label));
+        if (candidate) {
+          occupied.push(labelBox({ ...label, ...candidate })); placed[index] = { id: label.id, ...candidate, hidden: false }; continue;
+        }
+      }
       if (label.picture && label.bounds) {
         const box = labelBox(label), b = label.bounds;
         const dx = Math.max(b.x, Math.min(b.x + b.width - (box.right - box.left), box.left)) - box.left;
@@ -271,8 +339,10 @@
       if (label.searchBoard) {
         const extra = [];
         const box = labelBox(label), width = box.right - box.left;
-        for (let y = label.fontSize; y <= config.height - label.fontSize * .2; y += 8) {
-          for (let x = 0; x <= config.width - width; x += 8) extra.push({ x, y, anchor: 'start' });
+        const b = label.matter && label.bounds || { x: 0, y: 0, width: config.width, height: config.height };
+        const height = label.matter ? box.bottom - box.top : label.fontSize * 1.2;
+        for (let y = b.y + label.fontSize; y <= b.y + b.height - height + label.fontSize; y += 8) {
+          for (let x = b.x; x <= b.x + b.width - width; x += 8) extra.push({ x, y, anchor: 'start' });
         }
         extra.sort((a, b) => Math.hypot(a.x - label.x, a.y - label.y) - Math.hypot(b.x - label.x, b.y - label.y));
         candidates.push(...extra);
@@ -297,13 +367,16 @@
       for (const candidate of candidates) {
         const box = labelBox({ ...label, ...candidate });
         const b = label.bounds;
-        if (label.maxRows && label.lines?.length > label.maxRows || !fits(box) ||
+        if (label.maxRows && label.lines?.length > label.maxRows || !fits(box, label) ||
           b && (box.left < b.x || box.right > b.x + b.width || box.top < b.y || box.bottom > b.y + b.height)) continue;
         occupied.push(box);
         placed[index] = { id: label.id, x: candidate.x, y: candidate.y, anchor: candidate.anchor, hidden: false };
         break;
       }
     }
+    // モデルの見出しと説明は、どれかが収まらなければ一緒に盤の下へ渡す。
+    if (labels.some((label, i) => label?.modelGroup && placed[i].hidden))
+      labels.forEach((label, i) => { if (label?.modelGroup) placed[i].hidden = true; });
     if (labels.every(label => label?.picture) && placed.some(p => p.hidden)) {
       return packPictureLabels(labels, boxes, placed);
     }
@@ -362,7 +435,7 @@
   }
 
   const api = { sizes, forceHandles, angleValue, angleLabel, markBox, labelBox, placeLabels, arrowAt, toBoardPoint, ease, easeOut,
-    pictureTextWidth, pictureTextChunks, wrapPictureText, pictureLeader };
+    pictureTextWidth, pictureTextChunks, wrapPictureText, pictureLeader, matterTextLines, polylinePoint };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Hikari = Object.assign(root.Hikari || {}, { viewMath: api });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

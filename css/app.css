@@ -155,7 +155,7 @@ button:hover { filter: brightness(.97); }
   .row .arrow { grid-column: 2; grid-row: 1 / 3; }
   .statuses { margin-left: 0; }
 }
-.picture-below { font-size: 16px; line-height: 1.6; overflow-wrap: normal; }
+.picture-below { font-size: 16px; line-height: 1.6; overflow-wrap: normal; overflow-x: auto; }
 .picture-phrase { white-space: pre; }
 .picture-below [data-emphasis="true"] { border: 3px solid var(--green); border-radius: 4px; padding: 4px; font-weight: 700; }
 .picture-below p { position: relative; margin: .35em 0; }

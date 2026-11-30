@@ -19,6 +19,46 @@
     const labels = [];
     const obstacles = handles.map(handle => ({ x: handle.x, y: handle.y, r: size.knobRadius }));
     const padding = 3 * size.unitPerPx;
+    if (result.matter) {
+      obstacles.forEach(circle => { circle.r = size.hitRadius; });
+      const graph = result.matter.graph;
+      const frames = [...result.matter.rectangles, ...result.matter.vessels];
+      result.matter.points.forEach(point => obstacles.push({ x: point.x, y: point.y, r: point.radius + padding }));
+      result.marks.forEach(mark => {
+        const lines = math.matterTextLines(mark.text, mark.width, size.textSize);
+        const axis = graph && ['graph-y', 'temperature', 'minutes'].includes(mark.key);
+        const graphNote = graph && ['kno3', 'nacl', 'added', 'graph-crystals', 'melting', 'boiling'].includes(mark.key);
+        const model = result.matter.model, caption = model && ['state', 'state-note'].includes(mark.key);
+        const inside = frames.find(frame => mark.inside?.includes(frame.key) && !frame.key.endsWith('-water'));
+        const liquid = result.matter.kind === 'matter-solution' && inside && result.matter.liquid;
+        const avoidBoxes = frames.filter(frame => !mark.inside?.includes(frame.key)).map(frame => ({
+          left: frame.x - padding, right: frame.x + frame.width + padding,
+          top: frame.y - padding, bottom: frame.y + frame.height + padding }));
+        if (axis) avoidBoxes.push({ left: graph.x - padding, right: graph.x + graph.width + padding,
+          top: graph.y - graph.height - padding, bottom: graph.y + padding });
+        labels.push({ id: 'mark-' + mark.key, text: mark.text, lines, x: mark.x, y: mark.y,
+          textLength: Math.max(...lines.map(t => math.pictureTextWidth(t, size.textSize))),
+          fontSize: size.textSize, color: C[mark.color], priority: mark.tick ? 0 : 4, tick: !!mark.tick,
+          axis, below: mark.below || axis && size.unitPerPx > W / 420,
+          ...(graphNote ? { bounds: { x: graph.x, y: graph.y - graph.height, width: graph.width, height: graph.height } } : {}),
+          ...(['above-water', 'under-water'].includes(mark.key) ? { bounds: { x: 260, y: 110, width: 155, height: 255 } } : {}),
+          ...(result.matter.kind === 'matter-solubility' && ['beaker', 'dissolved', 'crystals'].includes(mark.key) ?
+            { bounds: { x: 400, y: 80, width: 200, height: 250 } } : {}),
+          ...(inside ? { bounds: { x: inside.x + padding, y: inside.y + padding,
+            width: inside.width - padding * 2, height: inside.height - padding * 2 } } : {}),
+          ...(liquid ? { regions: [
+            { x: inside.x + padding, y: liquid.y + padding, width: inside.width - padding * 2,
+              height: liquid.height - padding * 2 },
+            { x: inside.x + padding, y: inside.y + padding, width: inside.width - padding * 2,
+              height: liquid.y - inside.y - padding * 2 },
+          ] } : {}),
+          ...(caption ? { bounds: { x: model.x, y: model.y + model.height + padding,
+            width: W - model.x, height: H - model.y - model.height - padding } } : {}),
+          modelGroup: !!model && ['model', 'state', 'state-note'].includes(mark.key), avoidBoxes,
+          preferOwn: true, searchBoard: !mark.tick, matter: true });
+      });
+      return { labels, obstacles };
+    }
     if (result.picture) {
       result.picture.rings.forEach(r => obstacles.push({ left: r.cx - r.rx - padding, right: r.cx + r.rx + padding,
         top: r.cy - r.ry - padding, bottom: r.cy + r.ry + padding }));
@@ -57,11 +97,8 @@
       }
       result.marks.forEach(mark => {
         const state = mark.key === 'state', fontSize = size.textSize * (state ? 1.15 : 1);
-        const lines = small && mark.key === 'weights' ? mark.text.split(' ').length === 3 ?
-          ['おもり ', mark.text.slice(4)] : ['おもり ', 'なし'] :
-          small && mark.key === 'graph-y' ? ['ばねののび', '〔cm〕'] : undefined;
-        const width = Math.max(...(lines || [mark.text]).map(text => Array.from(text).length)) * fontSize;
-        labels.push({ id: 'mark-' + mark.key, text: mark.text, ...(lines ? { lines } : {}),
+        const width = Array.from(mark.text).length * fontSize;
+        labels.push({ id: 'mark-' + mark.key, text: mark.text,
           ...(mark.key === 'force' ? { textLength: mark.text.length * fontSize * .65 } : {}),
           x: Math.max(0, Math.min(W - width, mark.x)),
           y: small && mark.key === 'graph-x' ? H - fontSize * .2 - 4 : mark.y + (mark.key === 'force' ? fontSize * .35 : 0),
@@ -115,7 +152,9 @@
       if (!box) return;
       labels.push({ id: 'mark-' + mark.key, text: mark.text,
         ...(result.sound && mark.key === 'tuning-fork' && size.unitPerPx > 600 / 360 ? { lines: ['おんさ', '（音源）'] } : {}),
-        ...(result.sound && mark.key === 'period' && size.unitPerPx > 600 / 360 ? { lines: ['1 回の', '振動'] } : {}),
+        ...(result.sound?.wave && size.unitPerPx > W / 360 && ['grid', 'frequency'].includes(mark.key) ?
+          { alternatives: [mark.key === 'grid' ? { x: 0, y: size.textSize, anchor: 'start' } :
+            { x: W, y: H - size.textSize * .2, anchor: 'end' }] } : {}),
         ...(result.sound && mark.key === 'time' ? { alternatives: [
           { x: result.sound.listener.x < W / 2 ? W - 16 : 16, y: 130,
             anchor: result.sound.listener.x < W / 2 ? 'end' : 'start' },
@@ -131,6 +170,12 @@
   // 文字を重ねない面と軸。光線・延長線・角度の弧は含めない。
   function lineData(currentScene, result) {
     const lines = [];
+    if (result.matter) {
+      const segment = (a, b, width) => lines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width });
+      result.matter.lines.forEach(l => segment(l.from, l.to, l.width));
+      result.matter.polylines.forEach(l => l.points.slice(1).forEach((p, i) => segment(l.points[i], p, l.width)));
+      return lines;
+    }
     if (result.force) {
       const f = result.force;
       const segment = (a, b) => lines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
@@ -420,6 +465,33 @@
     }
 
     // 力の形は trace の点列・長方形・両端を使う。値や配置はここでは求めない。
+    function drawMatter(shapes, s) {
+      const ref = (key, index) => ({ source: 'matter', key, index });
+      shapes.rectangles.forEach((r, i) => {
+        const el = svgNode('rect', { x: r.x, y: r.y, width: r.width, height: r.height,
+          fill: C[r.fill], 'fill-opacity': r.opacity, stroke: r.opacity < 1 ? 'none' : C.text,
+          'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'data-matter': r.key }, art);
+        animate(el, [ref('rectangles', i)]);
+      });
+      shapes.lines.forEach((l, i) => growingLine(ref('lines', i), l.from, l.to, C[l.color], l.width, false,
+        { 'stroke-dasharray': l.dashed ? '6 6' : 'none', 'data-matter': l.key }));
+      shapes.polylines.forEach((l, i) => {
+        const d = l.points.map((p, n) => (n ? 'L' : 'M') + p.x + ' ' + p.y).join(' ');
+        const el = svgNode('path', { d, fill: 'none', stroke: C[l.color], 'stroke-width': l.width, pathLength: 1,
+          'stroke-dasharray': l.dashed ? '.04 .04' : 'none', 'data-matter': l.key }, art);
+        animate(el, [ref('polylines', i)], p => {
+          const tip = math.polylinePoint(l.points, math.ease(p));
+          attribute(el, 'stroke-dasharray', p === 1 ? l.dashed ? '.04 .04' : 'none' : '1 1');
+          attribute(el, 'stroke-dashoffset', p === 1 ? null : 1 - math.ease(p));
+          return tip;
+        });
+      });
+      shapes.points.forEach((p, i) => {
+        const el = svgNode('circle', { cx: p.x, cy: p.y, r: p.radius, fill: C[p.color], 'data-matter': p.key }, art);
+        animate(el, [ref('points', i)]);
+      });
+    }
+
     function drawForce(shapes, s) {
       const ref = (key, part, index) => ({ source: 'force', key,
         ...(part ? { part } : {}), ...(index !== undefined ? { index } : {}) });
@@ -599,6 +671,38 @@
       art = artRoot; artRoot.replaceChildren(); labels.replaceChildren();
       let data = labelData(board, result, s, rawHandles);
       let places = math.placeLabels(data.labels, data.obstacles, s, lineData(board.scene, result));
+      if (result.matter) {
+        const axes = data.labels.flatMap((label, i) => label.axis ? [i] : []);
+        if (axes.some(i => places[i].hidden)) axes.forEach(i => { places[i].hidden = true; });
+        const modelBelow = data.labels.some((label, i) => label.modelGroup && places[i].hidden);
+        const rows = data.labels.flatMap((label, i) => places[i].hidden && !label.axis && !(modelBelow && label.modelGroup) ?
+          [{ key: label.id.slice(5), text: label.text, color: label.color, singleLine: result.matter.labels[label.id.slice(5)].below }] : []);
+        if (modelBelow) rows.push({ key: 'model', keys: ['model', 'state', 'state-note'],
+          text: '粒のモデル: ' + result.matter.labels.state.text + '（' + result.matter.labels['state-note'].text + '）' });
+        if (axes.some(i => places[i].hidden)) {
+          const keys = axes.map(i => data.labels[i].id.slice(5)), x = keys.find(key => key !== 'graph-y');
+          rows.unshift({ key: 'axes', keys, text: '横の軸: ' + result.matter.labels[x].text + '／たての軸: ' + result.matter.labels['graph-y'].text });
+        }
+        below.hidden = rows.length === 0;
+        rows.forEach(row => {
+          const el = doc.createElement('p'); el.setAttribute('data-picture-below', row.key);
+          el.setAttribute('data-matter-below', row.key); below.appendChild(el);
+          if (row.color) el.style.color = row.color;
+          if (row.singleLine) el.style.whiteSpace = 'nowrap';
+          (row.singleLine ? [row.text] : math.pictureTextChunks(row.text)).forEach((chunk, i) => {
+            if (i) el.appendChild(doc.createElement('wbr'));
+            const span = doc.createElement('span'); span.className = 'picture-phrase'; span.textContent = chunk; el.appendChild(span);
+          });
+          animate(el, (row.keys || [row.key]).map(key => ({ source: 'marks', key, field: 'text' })));
+          if (row.key === 'model') {
+            const highlight = doc.createElement('span'); highlight.className = 'picture-below-highlight';
+            highlight.setAttribute('display', 'none'); el.appendChild(highlight);
+            animate(highlight, [{ source: 'matter', key: 'anchors', part: 'model' }], p => {
+              highlight.style.opacity = String(1 - p);
+            }, p => p > 0 && p < 1);
+          }
+        });
+      }
       if (result.picture && places.some(place => place.hidden)) {
         if (places.some(place => place.hidden)) {
           layout.belowKeys = places.flatMap((place, i) => place.hidden ? [data.labels[i].id.slice(5)] : []);
@@ -639,7 +743,7 @@
       if (result.picture) drawPicture(result.picture, s, data, places);
 
       // 部品の外形は配置データ、光の道すじと像は trace の結果をそのまま描く。
-      for (const e of (result.sound || result.force || result.picture ? [] : board.scene.elements)) {
+      for (const e of (result.sound || result.force || result.picture || result.matter ? [] : board.scene.elements)) {
         if (e.type === 'lens') growingLine({ source: 'elements', id: e.id, part: 'axis' },
           { x: 20, y: e.y }, { x: W - 20, y: e.y }, C.normal, s.thinWidth);
         pop({ source: 'elements', id: e.id, part: 'body' }, { x: e.x ?? W / 2, y: e.y }, () => {
@@ -681,6 +785,7 @@
       }
       if (result.sound) drawSound(result.sound, s);
       if (result.force) drawForce(result.force, s);
+      if (result.matter) drawMatter(result.matter, s);
       if (board.id === 'straight') {
         const screen = board.scene.elements.find(e => e.type === 'screen');
         pop({ source: 'elements', id: screen.id, part: 'shadow' }, screen, () =>
@@ -777,7 +882,7 @@
             const current = scene.handles(board.scene).find(h => h.elementId === handle.elementId && h.handle === handle.handle);
             if (!current) return;
             const [dx, dy] = steps[event.key];
-            const next = result.force ? scene.stepHandle(board.scene, current.elementId, current.handle, event.key) :
+            const next = result.force || result.matter ? scene.stepHandle(board.scene, current.elementId, current.handle, event.key) :
               result.sound ? scene.stepSoundHandle(board.scene, current.elementId, current.handle, event.key) :
               scene.moveElement(board.scene, current.elementId, current.handle, { x: current.x + dx, y: current.y + dy });
             if (next === board.scene) return;
@@ -792,9 +897,9 @@
         svgNode('circle', { r: s.hitRadius, fill: source ? C.ray : C.bluePen, opacity: .12 }, group);
         svgNode('circle', { class: 'knob', r: s.knobRadius, fill: source ? C.ray : 'white',
           stroke: C.text, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }, group);
-        if (result.sound || result.force) svgNode('text', { class: 'knob-mark', x: 0, y: s.textSize * .35, 'text-anchor': 'middle',
+        if (result.sound || result.force || result.matter) svgNode('text', { class: 'knob-mark', x: 0, y: s.textSize * .35, 'text-anchor': 'middle',
           'font-size': s.textSize, fill: C.bluePen, 'aria-hidden': 'true', 'pointer-events': 'none' }, group,
-          board.id === 'force-arrow' ? '✥' : ['amplitude', 'pluck'].includes(handle.handle) ? '↕' : '↔');
+          board.id === 'force-arrow' ? '✥' : ['amplitude', 'pluck', 'sugar', 'water'].includes(handle.handle) ? '↕' : '↔');
         svgNode('circle', { r: s.hitRadius, fill: 'transparent', 'pointer-events': 'all' }, group);
       });
       for (const [key, group] of handleNodes) {
@@ -848,11 +953,12 @@
         }
         const el = svgNode('text', { x: place.x, y: place.y, 'text-anchor': place.anchor, fill: label.color,
           'font-size': label.fontSize, 'font-weight': label.bold ? 700 : 400,
+          ...(label.matter ? { 'data-matter-text': label.id.slice(5) } : {}),
           ...(label.picture ? { class: 'picture-text', 'data-picture-text': label.id.slice(5) } : {}),
-          ...(!label.picture && label.textLength ? { textLength: label.textLength, lengthAdjust: 'spacingAndGlyphs' } : {}) }, labelGroup, label.lines ? undefined : label.text);
+          ...(!label.picture && !label.matter && label.textLength ? { textLength: label.textLength, lengthAdjust: 'spacingAndGlyphs' } : {}) }, labelGroup, label.lines ? undefined : label.text);
         if (label.lines) label.lines.forEach((text, index) => svgNode('tspan', {
           x: place.x, dy: index ? label.fontSize * 1.2 : 0,
-          ...(label.picture ? { textLength: math.pictureTextWidth(text, label.fontSize), lengthAdjust: 'spacingAndGlyphs' } : {}) }, el, text));
+          ...(label.picture || label.matter ? { textLength: math.pictureTextWidth(text, label.fontSize), lengthAdjust: 'spacingAndGlyphs' } : {}) }, el, text));
         if (drawingState === null) return;
         const box = math.labelBox({ ...label, ...place }), left = box.left - 4, width = box.right - box.left + 8;
         const clipId = filterId + '-text-' + index;
@@ -877,6 +983,7 @@
       });
       if (drawingState !== null) {
         const targets = [
+          ...Object.entries(result.matter?.anchors || {}).map(([key, target]) => ({ target, ref: { source: 'matter', key: 'anchors', part: key } })),
           ...board.scene.elements.filter(target => Number.isFinite(target.y)).map(target => ({ target, ref: { source: 'elements', id: target.id, part: 'highlight' } })),
           ...Object.entries(result.sound || {}).flatMap(([key, value]) => {
             const target = value?.points?.[Math.floor(value.points.length / 2)] || value?.from || value;
@@ -894,7 +1001,7 @@
             return { target: place && !place.hidden ? { ...target, x: place.x, y: place.y } : target,
               ref: { source: 'marks', key: target.key, part: 'highlight' } };
           }),
-          ...(['refract', 'sound-string', 'force-spring', 'force-balance'].includes(board.scene.kind) || result.picture ? Object.keys(board.scene.options).map(key => ({
+          ...(['refract', 'sound-string', 'force-spring', 'force-balance'].includes(board.scene.kind) || result.picture || result.matter && board.scene.options ? Object.keys(board.scene.options).map(key => ({
             target: { x: W / 2, y: H - 25 }, ref: { source: 'options', key, part: 'highlight' },
           })) : []),
         ];
