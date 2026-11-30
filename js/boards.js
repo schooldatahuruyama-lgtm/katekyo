@@ -14,6 +14,7 @@
     { id: 'force', title: '中 1 力の世界', teacher: 'E', boards: ['force-spring', 'force-arrow', 'force-balance'] },
     { id: 'bio1', title: '中 1 生物の観察と分類', teacher: 'E', boards: ['bio-flower', 'bio-plants', 'bio-animals'] },
     { id: 'bio2', title: '中 2 生物の体のつくりとはたらき', teacher: 'E', boards: ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex'] },
+    { id: 'life3', title: '中 3 生命の連続性', teacher: 'E', boards: ['life-division', 'life-reproduction', 'life-heredity', 'life-generations'] },
   ];
 
   function record(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
@@ -298,6 +299,55 @@
       ] }
   );
 
+  data.push(
+    { id: 'life-division', title: '細胞分裂', question: '細胞は、どうやって 2 つになる？', heading: '細胞が 2 つになるようすを順に見よう',
+      intro: 'タマネギの根の先の細胞を染色した画像です。分裂の段階を順にたどりましょう。',
+      scene: { id: 'life-division-basic', kind: 'life-division', elements: [{ id: 'picture', type: 'picture' }], options: { stage: 's1' } }, controls: [],
+      prompts: [
+        prompt('division-center', '段階を ③ にして、染色体が中央にならぶ細胞を見つけよう。', 'stage', 'is', 's3'),
+        prompt('division-ends', '段階を ④ にして、染色体が両はしに分かれる細胞を見つけよう。', 'stage', 'is', 's4'),
+        prompt('division-two', '段階を ⑤ まで進めて、細胞が 2 つになるのを見よう。', 'stage', 'is', 's5'),
+      ] },
+    { id: 'life-reproduction', title: '生物のふえ方', question: '子の特徴は、親と同じになる？', heading: '生物のふえ方をくらべよう',
+      intro: '生物のふえ方には、受精による有性生殖と、受精によらない無性生殖があります。画像でくらべましょう。',
+      scene: { id: 'life-reproduction-basic', kind: 'life-reproduction', elements: [{ id: 'picture', type: 'picture' }],
+        options: { way: 'sexual', stage: 'egg', example: 'division' } }, controls: [],
+      prompts: [
+        { id: 'reproduction-tadpole', text: '育つ順を『おたまじゃくし』まで進めよう。', when: { all: [
+          { measure: 'way', op: 'is', value: 'sexual' }, { measure: 'spot', op: 'is', value: 'tadpole' },
+        ] } },
+        prompt('reproduction-asexual', 'ふえ方を『無性生殖』にして、子の遺伝子が親と同じになることをたしかめよう。', 'way', 'is', 'asexual'),
+        { id: 'reproduction-budding', text: '無性生殖の例を『出芽』にして、ヒドラのふえ方を見よう。', when: { all: [
+          { measure: 'way', op: 'is', value: 'asexual' }, { measure: 'spot', op: 'is', value: 'budding' },
+        ] } },
+      ] },
+    { id: 'life-heredity', title: '遺伝の規則性', question: '丸い種子としわの種子は、どんな割合で現れる？', heading: 'かけ合わせの表で、子の形質をしらべよう',
+      intro: 'エンドウの種子の形（丸・しわ）で、遺伝の規則性をしらべます。A は丸にする遺伝子、a はしわにする遺伝子です。',
+      scene: { id: 'life-heredity-basic', kind: 'life-heredity', elements: [{ id: 'picture', type: 'picture' }], options: { p1: 'Aa', p2: 'aa' } }, controls: [],
+      prompts: [
+        { id: 'heredity-three', text: '親 1 と親 2 を両方 Aa にして、丸としわの数の比をたしかめよう。', when: { all: [
+          { measure: 'p1', op: 'is', value: 'Aa' }, { measure: 'p2', op: 'is', value: 'Aa' },
+        ] } },
+        { id: 'heredity-pure', text: 'AA と aa をかけ合わせて、子がすべて丸になることをたしかめよう。', when: { any: [
+          { all: [{ measure: 'p1', op: 'is', value: 'AA' }, { measure: 'p2', op: 'is', value: 'aa' }] },
+          { all: [{ measure: 'p1', op: 'is', value: 'aa' }, { measure: 'p2', op: 'is', value: 'AA' }] },
+        ] } },
+        prompt('heredity-wrinkled', '子がすべてしわになる組み合わせを見つけよう。', 'wrinkled', 'is', 4),
+      ] },
+    { id: 'life-generations', title: '親から子・孫へ', question: '子に現れなかった形質が、孫に現れるのはなぜ？', heading: '親 → 子 → 孫と、遺伝子を追いかけよう',
+      intro: '丸の純系としわの純系をかけ合わせ、できた子どうしをさらにかけ合わせます。世代ごとの形質と遺伝子の組を見ましょう。',
+      scene: { id: 'life-generations-basic', kind: 'life-generations', elements: [{ id: 'picture', type: 'picture' }], options: { generation: 'child', show: 'genes' } }, controls: [],
+      prompts: [
+        prompt('generations-grand', '世代を『孫』にして、丸としわの数の比をたしかめよう。', 'generation', 'is', 'grand'),
+        { id: 'generations-parent', text: '世代を『親』にして、純系の遺伝子の組をたしかめよう。', when: { all: [
+          { measure: 'generation', op: 'is', value: 'parent' }, { measure: 'show', op: 'is', value: 'genes' },
+        ] } },
+        { id: 'generations-traits', text: '表示を『形質だけ』にして、孫を見よう。', when: { all: [
+          { measure: 'generation', op: 'is', value: 'grand' }, { measure: 'show', op: 'is', value: 'traits' },
+        ] } },
+      ] }
+  );
+
   function list() {
     return UNITS.flatMap(unit => unit.boards.map(id => data.find(board => board.id === id)).filter(Boolean)
       .map(({ id, title, question }) => ({ id, title, question, unit: unit.id })));
@@ -365,6 +415,8 @@
         (currentScene !== undefined && scene.validateScene(currentScene).length)) return false;
     if (Object.hasOwn(prompt.when, 'options') && (!record(prompt.when.options) || !record(currentScene?.options) ||
         !Object.entries(prompt.when.options).every(([key, value]) => currentScene.options[key] === value))) return false;
+    if (Object.hasOwn(prompt.when, 'any')) return Array.isArray(prompt.when.any) && prompt.when.any.length > 0 &&
+      prompt.when.any.some(when => checkPrompt({ when }, measures));
     if (Object.hasOwn(prompt.when, 'all')) return Array.isArray(prompt.when.all) && prompt.when.all.length > 0 &&
       prompt.when.all.every(when => checkPrompt({ when }, measures));
     const { measure, op, value, tol = 0 } = prompt.when;
@@ -398,6 +450,25 @@
       return Number.isFinite(result) ? result : null;
     }
     const elements = currentScene?.elements || [];
+    if (id === 'life-division' && Number.isInteger(measures.order) && measures.order >= 1 && measures.order <= 5) {
+      text('段階 ' + picture.divisionNames[measures.order - 1]);
+      text('ようす ' + picture.divisionStates[measures.order - 1]); text('細胞の数 ' + measures.cells + ' 個');
+    }
+    if (id === 'life-reproduction' && ['sexual', 'asexual'].includes(measures.way)) {
+      const sexual = measures.way === 'sexual';
+      text('ふえ方 ' + (sexual ? '有性生殖' : '無性生殖'));
+      text((sexual ? '見ている所 ' : '見ている例 ') + picture.reproductionNames[measures.spot]);
+      text('子の遺伝子 ' + (sexual ? '両親から半分ずつ受けつぐ（親と同じとはかぎらない）' : '親とまったく同じ'));
+    }
+    if (id === 'life-heredity' && record(measures.counts)) {
+      text('子の遺伝子の組 AA ' + measures.counts.AA + '・Aa ' + measures.counts.Aa + '・aa ' + measures.counts.aa);
+      text(picture.offspringRatio(measures.round));
+    }
+    if (id === 'life-generations' && ['parent', 'child', 'grand'].includes(measures.generation)) {
+      text('世代 ' + { parent: '親', child: '子', grand: '孫' }[measures.generation]);
+      text('遺伝子の組 ' + (measures.show === 'genes' ? measures.genes : '（表示を『遺伝子の組も』にすると出ます）'));
+      text('形質 ' + { parent: '丸としわ', child: 'すべて丸', grand: '丸：しわ ＝ 3：1' }[measures.generation]);
+    }
     if (id === 'bio-photosynthesis' && typeof measures.starch === 'boolean') {
       const m = measures, reason = { 'no-light': '光が当たらない', 'no-chloroplast': '葉緑体がない', both: '光が当たらず、葉緑体もない' }[m.reason];
       text('しらべた所 ' + (m.part === 'green' ? '緑色で' : 'ふで') + (m.light === 'on' ? '光が当たった所' : 'はくの下'));

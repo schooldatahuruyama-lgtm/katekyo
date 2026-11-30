@@ -157,6 +157,7 @@ button:hover { filter: brightness(.97); }
 }
 .picture-below { font-size: 16px; line-height: 1.6; overflow-wrap: normal; }
 .picture-phrase { white-space: pre; }
+.picture-below [data-emphasis="true"] { border: 3px solid var(--green); border-radius: 4px; padding: 4px; font-weight: 700; }
 .picture-below p { position: relative; margin: .35em 0; }
 .picture-below [data-tone="green"] { color: var(--green, #23734d); }
 .picture-below [data-tone="red"] { color: #B23A36; }
