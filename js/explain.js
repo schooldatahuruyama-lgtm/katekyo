@@ -23,6 +23,8 @@
 
   function parseDraw(token) {
     if (typeof token !== 'string') return null;
+    const earth = /^(graph-line|label|point):(p|s|s-arrival|duration|shape|rock|color|river|sea|gravel|sand|mud)$/.exec(token);
+    if (earth && (earth[1] === 'graph-line' ? ['p', 's'].includes(earth[2]) : earth[1] === 'point' ? ['duration', 'shape', 'rock'].includes(earth[2]) : !['p', 's'].includes(earth[2]))) return { kind: earth[1], arg: earth[2] };
     const matter = /^(graph-line|label|point):(kno3|nacl|rise1|flat1|rise2|flat2|volume|formula|total|melting|boiling|model)$/.exec(token);
     if (matter && (matter[1] === 'graph-line' ? ['kno3', 'nacl', 'rise1', 'flat1', 'rise2', 'flat2'].includes(matter[2]) :
       matter[1] === 'label' ? ['volume', 'formula', 'total', 'melting', 'boiling'].includes(matter[2]) : ['formula', 'model', 'melting'].includes(matter[2]))) return { kind: matter[1], arg: matter[2] };
@@ -69,10 +71,12 @@
       const shape = (list, type, predicate = () => true) => p[list].forEach((item, index) => {
         if (predicate(item, index)) add(type, { source: 'picture', key: list, index });
       });
-      const matches = (mark, key) => mark.key === key || (p.kind.startsWith('life-') || p.kind.startsWith('eco-')) && mark.key.startsWith(key + '-');
+      const matches = (mark, key) => mark.key === key || p.kind === 'earth-volcano' && key === 'rock' && mark.key === 'cooling' ||
+        (p.kind.startsWith('life-') || p.kind.startsWith('eco-')) && mark.key.startsWith(key + '-');
       const label = key => marks.filter(m => matches(m, key)).forEach(markText);
       if (kind === 'image') {
         shape('images', 'picture', item => !item.reveal);
+        if (p.kind === 'earth-volcano') ['heading:1', 'heading:2'].forEach(label);
         if (p.kind === 'bio-flower') shape('rings', 'arc');
         if (p.kind === 'bio-animals') ['side-heading', 'legend', 'examples'].forEach(label);
         if (p.kind === 'bio-photosynthesis') label('under');
@@ -87,6 +91,8 @@
         label('heading:' + arg); label('caption:' + arg);
       }
       if (kind === 'label') {
+        if (p.kind === 'earth-volcano' && arg === 'shape') ['title', 'eruption'].forEach(label);
+        if (p.kind === 'earth-volcano' && arg === 'color') label('examples');
         shape('images', 'picture', item => item.reveal === arg);
         const keys = arg === 'chambers' ? ['ra', 'rv', 'la', 'lv'] : arg === 'classes' ? marks.filter(m => ['fish', 'amphibian', 'reptile', 'bird', 'mammal'].includes(m.key)).map(m => m.key) : [arg];
         shape('pins', 'line', item => keys.includes(item.key));
@@ -335,6 +341,8 @@
     const parts = [];
     for (let i = 0; i <= index; i++) {
       for (const part of steps[i].parts) {
+        // 指す印は今の手だけで出す。図や文字は済んだ手の分も残す。
+        if (i < index && part.kind === 'point') continue;
         const progress = i < index ? 1 : part.duration === 0 ? (elapsed >= part.start ? 1 : 0) :
           clamp((elapsed - part.start) / part.duration, 0, 1);
         const { token, kind, arg, items } = part;

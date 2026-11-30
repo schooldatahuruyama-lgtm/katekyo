@@ -15,11 +15,12 @@
   const F = config.force;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const KINDS = Object.freeze(['straight', 'reflect', 'mirror-image', 'refract', 'lens', 'lens-image',
-    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
+    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
   const W = config.width, H = config.height, M = config.motion.margin, GAP = config.motion.gap;
   const EPS = config.criticalEpsilon;
   const DEG = 180 / Math.PI;
   const roles = {
+    'earth-quake': ['station'], 'earth-volcano': ['picture'], 'earth-strata': ['picture'],
     'matter-density': ['block', 'tank'], 'matter-solution': ['beaker'], 'matter-solubility': ['solution'], 'matter-state': ['heating'],
     'eco-pyramid': ['picture'], 'eco-carbon': ['picture'],
     'life-division': ['picture'], 'life-reproduction': ['picture'], 'life-heredity': ['picture'], 'life-generations': ['picture'],
@@ -32,6 +33,7 @@
     'force-spring': ['stand', 'spring', 'weights'], 'force-arrow': ['box', 'force'], 'force-balance': ['card', 'pull'],
   };
   const fields = {
+    station: ['distance'],
     block: ['volume'], tank: [], beaker: ['sugar', 'water'], solution: ['temperature'], heating: ['minutes'],
     picture: [],
     source: [], blocker: ['height'], screen: ['height'], object: ['height'], eye: [],
@@ -77,7 +79,8 @@
       if (typeof e.type !== 'string' || !Object.hasOwn(fields, e.type)) {
         errors.push('知らない部品の type です'); continue;
       }
-      const picturePart = e.type === 'picture';
+      const picturePart = e.type === 'picture' || e.type === 'station';
+      if (e.type === 'station' && !matter.quake(e.distance)) errors.push('震源からの距離を 30〜240 km の 30 km きざみの整数にしてください');
       const matterPart = ['block', 'tank', 'beaker', 'solution', 'heating'].includes(e.type);
       const soundPart = ['tuning-fork', 'wave', 'string', 'firework', 'listener'].includes(e.type);
       const forcePart = ['stand', 'spring', 'weights', 'box', 'force', 'card', 'pull'].includes(e.type);
@@ -706,10 +709,42 @@
     }
   }
 
+  function traceQuake(scene, result) {
+    const m = result.measures = matter.quake(part(scene, 'station').distance), g = config.earth.graph;
+    const p = result.matter = { kind: scene.kind, graph: { ...g }, rectangles: [], vessels: [], lines: [], polylines: [], points: [], labels: {}, anchors: {} };
+    const xy = (sec, km) => ({ x: g.x + sec / 80 * g.width, y: g.y - km / 240 * g.height });
+    const line = (key, group, from, to, color = 'normal', dashed = false, width = 2) => p.lines.push({ key, group, from, to, color, dashed, width });
+    const label = (key, group, x, y, text, width = 200, color = 'text') => {
+      const item = { key, group, x, y, text, width, color }; p.labels[key] = item; result.marks.push(item); return item;
+    };
+    line('x-axis', 'graph', xy(0, 0), xy(80, 0), 'text');
+    line('y-axis', 'graph', xy(0, 0), xy(0, 240), 'text');
+    for (let n = 0; n <= 80; n += 20) label('graph-x-' + n, 'graph', xy(n, 0).x - 10, 352, String(n), 70).tick = true;
+    for (let n = 0; n <= 240; n += 60) label('graph-y-' + n, 'graph', 12, xy(0, n).y + 7, String(n), 65).tick = true;
+    label('graph-x', 'graph', 90, 408, '地震が起きてからの時間〔秒〕', 480);
+    label('graph-y', 'graph', 12, 38, '震源からの距離〔km〕', 400);
+    for (const [key, speed, color] of [['p', config.earth.pSpeed, 'bluePen'], ['s', config.earth.sSpeed, 'redPen']]) {
+      line(key, 'graph-line:' + key, xy(0, 0), xy(240 / speed, 240), color, false, 3);
+      label(key, 'graph-line:' + key, key === 'p' ? 230 : 440, 62, key.toUpperCase() + ' 波', 100, color);
+      const sec = key === 'p' ? m.pSec : m.sSec, group = key === 'p' ? 'graph-point' : 'label:s-arrival', point = xy(sec, m.distance);
+      p.points.push({ key: key + '-arrival', group, ...point, radius: 7, color });
+      line(key + '-guide', group, point, xy(sec, 0), color, true);
+      label(key + '-arrival', group, point.x - 12, 382, sec + ' 秒', 100, color);
+    }
+    line('distance', 'graph-point', xy(0, m.distance), { x: config.earth.handleX, y: xy(0, m.distance).y }, 'normal', true);
+    line('duration', 'label:duration', xy(m.pSec, m.distance), xy(m.sSec, m.distance), 'ray', false, 6);
+    label('duration', 'label:duration', 110, 185, '初期微動継続時間 ' + m.durationSec + ' 秒', 440, 'ray');
+    p.anchors.duration = xy((m.pSec + m.sSec) / 2, m.distance);
+    line('distance-rail', 'handles', { x: config.earth.handleX, y: g.y - g.height }, { x: config.earth.handleX, y: g.y });
+    for (let n = 30; n <= 240; n += 30) line('distance-tick-' + n, 'handles',
+      { x: config.earth.handleX - 5, y: xy(0, n).y }, { x: config.earth.handleX + 5, y: xy(0, n).y });
+  }
+
   function trace(scene, layout) {
     const result = empty();
     const errors = validateScene(scene);
     if (errors.length) { result.notes.push('この図は表示できません', ...errors); return result; }
+    if (scene.kind === 'earth-quake') { traceQuake(scene, result); return result; }
     if (matterKind(scene.kind)) { traceMatter(scene, result, layout); return result; }
     if (picture.isKind(scene.kind)) { picture.trace(scene, result, layout); return result; }
     const tracers = { straight: traceStraight, reflect: traceReflect, 'mirror-image': traceMirrorImage,
@@ -722,6 +757,8 @@
 
   function handles(scene) {
     if (validateScene(scene).length) return [];
+    if (scene.kind === 'earth-quake') return [{ elementId: part(scene, 'station').id, handle: 'distance', label: '震源からの距離',
+      x: config.earth.handleX, y: config.earth.graph.y - part(scene, 'station').distance / 240 * config.earth.graph.height }];
     if (matterKind(scene.kind)) return matterHandles(scene);
     const result = [];
     function push(e, handle, p, label) { result.push({ elementId: e.id, handle, x: p.x, y: p.y, label }); }
@@ -804,6 +841,12 @@
 
   function stepHandle(scene, elementId, handle, key) {
     if (validateScene(scene).length) return scene;
+    if (scene.kind === 'earth-quake') {
+      if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle) || !['ArrowUp', 'ArrowDown'].includes(key)) return scene;
+      const next = copy(scene), r = config.earth.distance;
+      part(next, 'station').distance = clamp(part(scene, 'station').distance + (key === 'ArrowUp' ? r.step : -r.step), r.min, r.max);
+      return next;
+    }
     if (matterKind(scene.kind)) {
       const h = handles(scene).find(h => h.elementId === elementId && h.handle === handle);
       if (!h) return scene;
@@ -821,6 +864,11 @@
     if (!record(point) || !number(point.x) || !number(point.y)) return scene;
     if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle)) return scene;
     const next = copy(scene), e = next.elements.find(item => item.id === elementId);
+    if (scene.kind === 'earth-quake') {
+      const g = config.earth.graph, r = config.earth.distance;
+      e.distance = clamp(Math.round((g.y - clamp(point.y, g.y - g.height, g.y)) / g.height * r.max / r.step) * r.step, r.min, r.max);
+      return next;
+    }
     if (matterKind(scene.kind)) {
       const r = T.ranges[handle], l = T.layout[handle];
       const fraction = l.vertical ? (l.y - clamp(point.y, l.y - l.length, l.y)) / l.length : (clamp(point.x, l.x, l.x + l.length) - l.x) / l.length;

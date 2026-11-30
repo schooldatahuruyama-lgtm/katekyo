@@ -76,6 +76,12 @@
         model: Object.freeze({ x: 410, y: 125, width: 170, height: 155 }),
       }),
     }),
+    earth: Object.freeze({
+      pSpeed: 6, sSpeed: 3,
+      distance: Object.freeze({ min: 30, max: 240, step: 30 }),
+      graph: Object.freeze({ x: 80, y: 320, width: 400, height: 240 }),
+      handleX: 550,
+    }),
     picture: Object.freeze({
       compactBelowPx: 420,
       sourceWidth: 640, sourceHeight: 480,
