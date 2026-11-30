@@ -33,8 +33,8 @@
         const lines = mark.maxRows === 1 ? [mark.text] : math.wrapPictureText(mark.text, maxWidth, fontSize);
         labels.push({ id: 'mark-' + mark.key, text: mark.text, lines, x: mark.x, y: mark.y, anchor: mark.anchor,
           fontSize, priority: 4, textLength: Math.max(...lines.map(t => math.pictureTextWidth(t, fontSize))),
-          bounds: mark.bounds, maxRows: mark.maxRows || 2,
-          color: pictureColor(mark.tone), bold: mark.key === 'title' || mark.emphasis, emphasis: mark.emphasis, picture: true, tag, preferOwn: true, searchBoard: true });
+          bounds: mark.bounds, keepBounds: mark.keepBounds, maxRows: mark.maxRows || 2,
+          color: pictureColor(mark.tone), bold: mark.key === 'title' || mark.emphasis || mark.bold, emphasis: mark.emphasis, picture: true, tag, preferOwn: true, searchBoard: true });
       });
       return { labels, obstacles };
     }
@@ -614,6 +614,7 @@
           const el = doc.createElement('p');
           el.setAttribute('data-picture-below', row.key); el.setAttribute('data-tone', row.tone);
           if (row.emphasis) el.setAttribute('data-emphasis', 'true');
+          if (row.bold) el.style.fontWeight = '700';
           below.appendChild(el);
           const keys = row.keys ? [...row.keys, ...(row.key === 'order' ? [row.key] : [])] : [row.key];
           animate(el, keys.map(key => key.startsWith('reason:') ? { source: 'options', key: key.slice(7) } :

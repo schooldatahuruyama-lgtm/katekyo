@@ -16,19 +16,23 @@
   const voiceDataForce = node ? require('../content/voice-force.js') : root.Hikari.voiceDataForce;
   const scriptsBio1 = node ? require('../content/scripts-bio1.js') : root.Hikari.scriptsBio1;
   const voiceDataBio1 = node ? require('../content/voice-bio1.js') : root.Hikari.voiceDataBio1;
+  const scriptsEco3 = node ? require('../content/scripts-eco3.js') : root.Hikari.scriptsEco3;
+  const voiceDataEco3 = node ? require('../content/voice-eco3.js') : root.Hikari.voiceDataEco3;
   const scriptsLife3 = node ? require('../content/scripts-life3.js') : root.Hikari.scriptsLife3;
   const voiceDataLife3 = node ? require('../content/voice-life3.js') : root.Hikari.voiceDataLife3;
   const scriptsBio2 = node ? require('../content/scripts-bio2.js') : root.Hikari.scriptsBio2;
   const voiceDataBio2 = node ? require('../content/voice-bio2.js') : root.Hikari.voiceDataBio2;
   const content = { light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
     force: { scripts: scriptsForce, voiceData: voiceDataForce }, bio1: { scripts: scriptsBio1, voiceData: voiceDataBio1 },
-    bio2: { scripts: scriptsBio2, voiceData: voiceDataBio2 }, life3: { scripts: scriptsLife3, voiceData: voiceDataLife3 } };
+    bio2: { scripts: scriptsBio2, voiceData: voiceDataBio2 }, life3: { scripts: scriptsLife3, voiceData: voiceDataLife3 }, eco3: { scripts: scriptsEco3, voiceData: voiceDataEco3 } };
   const explain = node ? require('./explain.js') : root.Hikari.explain;
   const prefs = node ? require('./prefs.js') : root.Hikari.prefs;
   const voice = node ? require('./voice.js') : root.Hikari.voice;
   const config = node ? require('./config.js') : root.Hikari.config;
   const credit = '音声: VOICEVOX Nemo（女声 2・3・4、男声 1・2・3）';
   const instructions = {
+    'eco-pyramid': '下のボタンで、出来事と時間（段階）を変えられるよ。',
+    'eco-carbon': '下のボタンで、はたらきをえらぶと、その矢印が太くなるよ。',
     'life-division': '下のボタンで、分裂の段階を ① から ⑤ まで進められるよ。',
     'life-reproduction': '下のボタンで、ふえ方と、見る所を切り替えられるよ。',
     'life-heredity': '下のボタンで、2 つの親の遺伝子の組を切り替えられるよ。',
@@ -466,7 +470,7 @@
         const angleStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
         const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
         const forceToken = { 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
-        const first = (board.id.startsWith('bio-') || board.id.startsWith('life-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) :
+        const first = (board.id.startsWith('bio-') || board.id.startsWith('life-') || board.id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) :
           angleStep >= 0 ? angleStep : labelStep >= 0 ? labelStep : steps.length - 1;
         const hidden = invalidScene || mode === 'start' || (mode === 'explain' && stepIndex < first);
         if (readout.hidden !== hidden) readout.hidden = hidden;
@@ -509,7 +513,7 @@
           group.setAttribute('aria-label', control.label || { direction: '光の進む向き', medium: '物質', thickness: '弦の太さ', tension: '弦の張り',
             weights: 'おもりの数', spring: 'ばね', line: '2 つの力' }[control.key]);
           if (control.label) element('span', 'seg-name', group.getAttribute('aria-label'), group);
-          if ((board.id.startsWith('bio-') || board.id.startsWith('life-'))) {
+          if ((board.id.startsWith('bio-') || board.id.startsWith('life-') || board.id.startsWith('eco-'))) {
             const reason = element('span', 'seg-reason', '', group);
             reason.id = board.id + '-' + control.key + '-reason';
             controlNodes.set(control.key + ':reason', reason);
