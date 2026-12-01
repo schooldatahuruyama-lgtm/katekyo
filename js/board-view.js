@@ -21,7 +21,7 @@
     const obstacles = handles.map(handle => ({ x: handle.x, y: handle.y, r: size.knobRadius }));
     const padding = 3 * size.unitPerPx;
     if (result.matter) {
-      obstacles.forEach(circle => { circle.r = result.matter.narrow || result.matter.kind.startsWith('ion-') || result.matter.kind.startsWith('weather-') || result.matter.kind.startsWith('elec-') ? size.knobRadius : size.hitRadius; });
+      obstacles.forEach(circle => { circle.r = result.matter.narrow || result.matter.kind.startsWith('motion-') || result.matter.kind.startsWith('ion-') || result.matter.kind.startsWith('weather-') || result.matter.kind.startsWith('elec-') ? size.knobRadius : size.hitRadius; });
       const graph = result.matter.graph;
       const frames = [...result.matter.rectangles, ...result.matter.vessels].filter(frame => !(result.matter.kind.startsWith('weather-') && frame.key === 'cloud-zone'));
       result.matter.points.forEach(point => obstacles.push({ x: point.x, y: point.y, r: point.radius + padding }));
@@ -39,7 +39,8 @@
           top: graph.y - graph.height - padding, bottom: graph.y + padding });
         labels.push({ id: 'mark-' + mark.key, text: mark.text, lines, x: mark.x, y: mark.y, anchor: mark.anchor, attached: mark.attached,
           textLength: Math.max(...lines.map(t => math.pictureTextWidth(t, size.textSize))),
-          fontSize: size.textSize, color: C[mark.color], priority: mark.tick ? 0 : 4, tick: !!mark.tick,
+          fontSize: size.textSize, color: mark.legendColor === 'ray' ? '#A85600' : C[mark.color],
+          legendColor: C[mark.legendColor], textKey: mark.textKey, priority: mark.tick ? 0 : 4, tick: !!mark.tick,
           axis, below: mark.below || axis && size.unitPerPx > W / 420,
           ...(graphNote ? { bounds: { x: graph.x, y: graph.y - graph.height, width: graph.width, height: graph.height } } : {}),
           ...(['above-water', 'under-water'].includes(mark.key) ? { bounds: { x: 260, y: 110, width: 155, height: 255 } } : {}),
@@ -173,7 +174,7 @@
     const lines = [];
     if (result.matter) {
       const segment = (a, b, width) => lines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width });
-      result.matter.lines.forEach(l => segment(l.from, l.to, l.width));
+      result.matter.lines.filter(l => !(result.matter.kind === 'motion-compose' && l.key.startsWith('grid-'))).forEach(l => segment(l.from, l.to, l.width));
       result.matter.polylines.forEach(l => l.points.slice(1).forEach((p, i) => segment(l.points[i], p, l.width)));
       return lines;
     }
@@ -229,7 +230,7 @@
     let frameTime = now(), penPosition = null, penTime = null, penOpacity = 0;
     let penShown = false, fadeStart = frameTime, fadeFrom = 0, penEntry = null;
     let penTransfer = null;
-    let drawingResult = null, drawingHandles = [];
+    let drawingResult = null, drawingHandles = [], boardHeight = H;
     const drawingTargets = new Map();
     const handleNodes = new Map();
     function svgNode(tag, attrs = {}, parent, text) {
@@ -274,7 +275,7 @@
       // 時間割を作った幅と現在の幅が違うときは、同じ手の参照を今の図へ解き直す。
       // 形・文字の順番と進み具合を保ち、毎コマの trace や DOM の作り直しはしない。
       // 化学反応式は600pxを境に表の行と凡例が変わるため、現在の幅の参照を使う。
-      if (board.scene.kind.startsWith('ion-') || board.scene.kind.startsWith('weather-') || board.scene.kind.startsWith('elec-') || board.scene.kind === 'chem-equation' ||
+      if (board.scene.kind.startsWith('motion-') || board.scene.kind.startsWith('ion-') || board.scene.kind.startsWith('weather-') || board.scene.kind.startsWith('elec-') || board.scene.kind === 'chem-equation' ||
           ['chem-mass', 'chem-decompose', 'chem-heat'].includes(board.scene.kind) &&
           !!drawingState.chemNarrow !== !!drawingResult?.matter?.narrow) {
         const runs = [];
@@ -382,7 +383,7 @@
     function growingLine(ref, a, b, color, width, sketch = false, attrs = {}) {
       const el = line(a, b, color, width, sketch, attrs);
       animate(el, [ref], p => {
-        const eased = math.ease(p), tip = p === 1 && (drawingResult?.matter?.narrow || drawingResult?.matter?.kind.startsWith('ion-')) ? b :
+        const eased = math.ease(p), tip = p === 1 && (drawingResult?.matter?.narrow || drawingResult?.matter?.kind.startsWith('motion-') || drawingResult?.matter?.kind.startsWith('ion-')) ? b :
           { x: a.x + (b.x - a.x) * eased, y: a.y + (b.y - a.y) * eased };
         attribute(el, 'x2', tip.x); attribute(el, 'y2', tip.y);
         if (sketch) attribute(el, 'filter', p === 1 ? 'url(#' + filterId + ')' : null);
@@ -712,7 +713,8 @@
       const layout = { compact: width > 0 && width < config.picture.compactBelowPx, widthPx: width };
       let result = scene.trace(board.scene, layout);
       const s = math.sizes(width), f = s.textSize / 16;
-      s.boardHeight = result.matter?.boardHeight || H;
+      math.layoutMotion(result, s);
+      s.boardHeight = boardHeight = result.matter?.boardHeight || H;
       attribute(svg, 'viewBox', '0 0 600 ' + s.boardHeight);
       svg.style.aspectRatio = '600 / ' + s.boardHeight;
       attribute(filter, 'height', s.boardHeight + 20);
@@ -728,7 +730,7 @@
         const groupedRows = result.matter.belowRows || [];
         const groupedKeys = groupedRows.flatMap(row => row.keys || [row.key]);
         const rows = [...groupedRows, ...data.labels.flatMap((label, i) => places[i].hidden && !label.axis && !groupedKeys.includes(label.id.slice(5)) && !(modelBelow && label.modelGroup) ?
-          [{ key: label.id.slice(5), text: label.text, color: label.color, singleLine: !result.matter.kind.startsWith('ion-') && !result.matter.kind.startsWith('weather-') && !result.matter.kind.startsWith('elec-') && !result.matter.kind.startsWith('chem-') && result.matter.labels[label.id.slice(5)].below }] : [])];
+          [{ key: label.id.slice(5), text: label.text, color: label.color, singleLine: !result.matter.kind.startsWith('motion-') && !result.matter.kind.startsWith('ion-') && !result.matter.kind.startsWith('weather-') && !result.matter.kind.startsWith('elec-') && !result.matter.kind.startsWith('chem-') && result.matter.labels[label.id.slice(5)].below }] : [])];
         if (modelBelow) rows.push({ key: 'model', keys: ['model', 'state', 'state-note'],
           text: '粒のモデル: ' + result.matter.labels.state.text + '（' + result.matter.labels['state-note'].text + '）' });
         if (axes.some(i => places[i].hidden)) {
@@ -742,11 +744,12 @@
           if (row.keys) el.setAttribute('data-matter-keys', row.keys.join(' '));
           if (row.color) el.style.color = row.color;
           if (row.singleLine) el.style.whiteSpace = 'nowrap';
-          const wrapUnits = result.matter.kind.startsWith('ion-') || result.matter.kind.startsWith('weather-') || result.matter.kind.startsWith('elec-') || result.matter.kind.startsWith('chem-');
-          (row.singleLine ? [row.text] : wrapUnits ? math.unitTextChunks(row.text) : math.pictureTextChunks(row.text)).forEach((chunk, i) => {
+          const wrapUnits = result.matter.kind.startsWith('motion-') || result.matter.kind.startsWith('ion-') || result.matter.kind.startsWith('weather-') || result.matter.kind.startsWith('elec-') || result.matter.kind.startsWith('chem-');
+          const motionUnits = result.matter.kind.startsWith('motion-');
+          (row.singleLine ? [row.text] : wrapUnits ? math.unitTextChunks(row.text, motionUnits) : math.pictureTextChunks(row.text)).forEach((chunk, i) => {
             if (i) el.appendChild(doc.createElement('wbr'));
             const span = doc.createElement('span');
-            span.className = wrapUnits ? (math.isUnitText(chunk) ? 'picture-unit' : 'picture-wrap') : 'picture-phrase';
+            span.className = wrapUnits ? (math.isUnitText(chunk, motionUnits) ? 'picture-unit' : 'picture-wrap') : 'picture-phrase';
             span.textContent = chunk; el.appendChild(span);
           });
           animate(el, (row.keys || [row.key]).map(key => ({ source: 'marks', key, field: 'text' })));
@@ -915,7 +918,7 @@
           group.addEventListener('pointerdown', event => {
             if (drawingState !== null || dragging || event.button !== 0) return;
             if (result.sound) {
-              const point = math.toBoardPoint(event.clientX, event.clientY, svg.getBoundingClientRect());
+              const point = math.toBoardPoint(event.clientX, event.clientY, svg.getBoundingClientRect(), boardHeight);
               if (point) {
                 const nearest = scene.handles(board.scene).map(h => ({ h, distance: Math.hypot(h.x - point.x, h.y - point.y) }))
                   .filter(item => item.distance <= math.sizes(svg.getBoundingClientRect().width).hitRadius)
@@ -927,10 +930,12 @@
                 }
               }
             }
+            const layout = dragLayout(event, handle);
+            if (layout === null) return;
             event.preventDefault(); group.focus({ preventScroll: true });
             const current = math.forceHandles(scene.handles(board.scene), scene.trace(board.scene), math.sizes(svg.getBoundingClientRect().width))
               .find(h => h.elementId === handle.elementId && h.handle === handle.handle);
-            dragging = { pointerId: event.pointerId, elementId: handle.elementId, handle: handle.handle, offset: current?.offset };
+            dragging = { pointerId: event.pointerId, elementId: handle.elementId, handle: handle.handle, offset: current?.offset, layout };
             svg.setPointerCapture(event.pointerId);
           });
           group.addEventListener('keydown', event => {
@@ -957,7 +962,7 @@
           stroke: C.text, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }, group);
         if (result.sound || result.force || result.matter) svgNode('text', { class: 'knob-mark', x: 0, y: s.textSize * .35, 'text-anchor': 'middle',
           'font-size': s.textSize, fill: C.bluePen, 'aria-hidden': 'true', 'pointer-events': 'none' }, group,
-          board.id === 'force-arrow' ? '✥' : ['amplitude', 'pluck', 'sugar', 'water', 'height'].includes(handle.handle) ? '↕' : '↔');
+          ['force-arrow', 'motion-compose'].includes(board.id) ? '✥' : ['amplitude', 'pluck', 'sugar', 'water', 'height'].includes(handle.handle) ? '↕' : '↔');
         svgNode('circle', { r: s.hitRadius, fill: 'transparent', 'pointer-events': 'all' }, group);
       });
       for (const [key, group] of handleNodes) {
@@ -977,7 +982,7 @@
         const ref = label.id.startsWith('angle-name-') ? { source: 'angles', key: label.id.slice(11), field: 'name' } :
           label.id.startsWith('angle-') ? { source: 'angles', key: label.id.slice(6), field: 'valueDeg' } :
           label.id.startsWith('image-') ? { source: 'images', index: Number(label.id.slice(6)), field: 'kind' } :
-          label.id.startsWith('mark-') ? { source: 'marks', key: label.id.slice(5), field: 'text' } : null;
+          label.id.startsWith('mark-') ? { source: 'marks', key: label.textKey || label.id.slice(5), field: 'text' } : null;
         if (ref) return [ref];
         const handle = handles.find(h => label.id === 'handle-' + h.elementId + ':' + h.handle);
         if (!handle) return [];
@@ -1008,6 +1013,13 @@
           svgNode('rect', { x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top,
             rx: 4, fill: 'white', 'fill-opacity': .94, stroke: label.emphasis ? C.green : label.color, 'stroke-width': label.emphasis ? 3 : 1 }, labelGroup);
           animate(labelGroup, textRefs(label));
+        }
+        if (label.legendColor) {
+          const u = s.unitPerPx, x = place.x - 26 * u, y = place.y - label.fontSize * .35;
+          const icon = svgNode('path', { d: `M${x} ${y} h${18 * u} m${-5 * u} ${-4 * u} l${5 * u} ${4 * u} l${-5 * u} ${4 * u}`,
+            fill: 'none', stroke: label.legendColor, 'stroke-width': 2, 'stroke-linejoin': 'round',
+            'data-motion-legend': label.id.slice(5), 'aria-hidden': 'true' }, labelGroup);
+          animate(icon, textRefs(label));
         }
         const el = svgNode('text', { x: place.x, y: place.y, 'text-anchor': place.anchor, fill: label.color,
           'font-size': label.fontSize, 'font-weight': label.bold ? 700 : 400,
@@ -1087,21 +1099,36 @@
       onChange(result);
     }
 
+    function dragLayout(event, handle) {
+      if (!/^(motion|ion|weather)-/.test(board.scene.kind)) return undefined;
+      const measured = svg.getBoundingClientRect();
+      const rect = { left: measured.left, top: measured.top, width: measured.width, height: measured.height };
+      if (!math.toBoardPoint(event.clientX, event.clientY, rect, boardHeight)) return null;
+      const source = math.layoutMotion(scene.trace(board.scene, { widthPx: rect.width }), math.sizes(rect.width)).matter;
+      const target = scene.trace(board.scene).matter;
+      const point = scene.handles(board.scene).find(h => h.elementId === handle.elementId && h.handle === handle.handle);
+      if (!point) return null;
+      let scaleX = 1, scaleY = 1;
+      if (source.grid) scaleX = scaleY = target.grid.cell / source.grid.cell;
+      else if (source.positions) scaleX = scaleY = target.radius / source.radius;
+      else if (handle.handle === 'height') scaleY = target.control.height / source.control.height;
+      else scaleX = target.control.width / source.control.width;
+      // 押したときの値・配置を離すまで保持し、描き直しやスクロールのずれを加算しない。
+      return { scene: board.scene, rect, boardHeight, point, scaleX, scaleY,
+        clientX: event.clientX, clientY: event.clientY };
+    }
+
     function move(event) {
       if (drawingState !== null || !dragging || event.pointerId !== dragging.pointerId) return;
-      const point = math.toBoardPoint(event.clientX, event.clientY, svg.getBoundingClientRect());
+      const rect = svg.getBoundingClientRect(), layout = dragging.layout;
+      if (!math.toBoardPoint(event.clientX, event.clientY, rect, boardHeight)) return;
+      const point = layout ? {
+        x: layout.point.x + (event.clientX - layout.clientX) * W / layout.rect.width * layout.scaleX,
+        y: layout.point.y + (event.clientY - layout.clientY) * layout.boardHeight / layout.rect.height * layout.scaleY,
+      } : math.toBoardPoint(event.clientX, event.clientY, rect, boardHeight);
       if (!point) return;
       if (dragging.offset) { point.x -= dragging.offset.x; point.y -= dragging.offset.y; }
-      const width = svg.getBoundingClientRect().width;
-      if (board.scene.kind.startsWith('ion-')) {
-        const source = scene.trace(board.scene, { widthPx: width }).matter.control, target = scene.trace(board.scene).matter.control;
-        point.x = target.x + (point.x - source.x) / source.width * target.width;
-      }
-      if (board.scene.kind.startsWith('weather-')) {
-        const source = scene.trace(board.scene, { widthPx: width }).matter, target = scene.trace(board.scene).matter;
-        if (dragging.handle === 'height') point.y = target.control.y - (source.control.y - point.y) / source.control.height * target.control.height;
-        else point.x = target.control.x + (point.x - source.control.x) / source.control.width * target.control.width;
-      }
+      const width = rect.width;
       if (width > 0 && width < 420 && ['chem-mass', 'chem-decompose', 'chem-heat'].includes(board.scene.kind)) {
         const result = scene.trace(board.scene, { widthPx: width });
         const source = result.matter.control || result.matter.graph;
@@ -1113,7 +1140,7 @@
         point.x = target.x + (point.x - source.x) / source.width * target.width;
       }
       event.preventDefault();
-      board.scene = scene.moveElement(board.scene, dragging.elementId, dragging.handle, point);
+      board.scene = scene.moveElement(layout?.scene || board.scene, dragging.elementId, dragging.handle, point);
       draw();
     }
     function release(event) {

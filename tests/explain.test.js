@@ -7,7 +7,7 @@ const scene = require('../js/scene.js');
 const boards = require('../js/boards.js');
 const scripts = { BOARDS: { ...require('../content/scripts-light.js').BOARDS, ...require('../content/scripts-sound.js').BOARDS,
   ...require('../content/scripts-force.js').BOARDS, ...require('../content/scripts-matter1.js').BOARDS, ...require('../content/scripts-earth1.js').BOARDS, ...require('../content/scripts-chem2.js').BOARDS, ...require('../content/scripts-elec2.js').BOARDS, ...require('../content/scripts-ion3.js').BOARDS, ...require('../content/scripts-weather2.js').BOARDS, ...require('../content/scripts-bio1.js').BOARDS, ...require('../content/scripts-bio2.js').BOARDS,
-  ...require('../content/scripts-life3.js').BOARDS, ...require('../content/scripts-eco3.js').BOARDS } };
+  ...require('../content/scripts-life3.js').BOARDS, ...require('../content/scripts-motion3.js').BOARDS, ...require('../content/scripts-eco3.js').BOARDS } };
 
 function near(a, b) { assert.ok(Math.abs(a - b) < 1e-7, `${a} ≈ ${b}`); }
 function setup(id = 'reflect') {
@@ -430,6 +430,7 @@ function displayedText(item, result, handles) {
 }
 
 const keyWords = {
+  ...Object.fromEntries(Object.entries(require('../content/scripts-motion3.js').BOARDS).map(([id, steps]) => [id, steps.map((_, i) => id === 'motion-compose' && i === 0 ? ['作用点'] : [])])),
   ...Object.fromEntries(Object.entries(require('../content/scripts-ion3.js').BOARDS).map(([id, steps]) => [id, steps.map(() => [])])),
   ...Object.fromEntries(Object.entries(require('../content/scripts-weather2.js').BOARDS).map(([id, steps]) => [id, steps.map((_, i) => id === 'weather-front' && i === 1 ? ['寒気', '暖気', '前線面'] : id === 'weather-front' && i === 3 ? ['積乱雲'] : [])])),
   ...Object.fromEntries(Object.entries(require('../content/scripts-elec2.js').BOARDS).map(([id, steps]) => [id, steps.map((_, i) => id === 'elec-circuit' && i === 0 ? ['直列回路'] : [])])),

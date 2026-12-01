@@ -6,6 +6,19 @@ const view = require('../js/view-math.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+// 数千の模擬画面の VM をまとめて保持しないよう、検査の合間に回収する。
+// 検査内容・件数は減らさず、メモリの少ない環境でも全件を実行する。
+const v8 = require('node:v8');
+v8.setFlagsFromString('--expose_gc');
+const collectGarbage = vm.runInNewContext('gc');
+v8.setFlagsFromString('--no-expose_gc');
+let completedScreens = 0;
+test.afterEach(async () => {
+  if (++completedScreens % 32 === 0) {
+    await new Promise(resolve => setImmediate(resolve));
+    collectGarbage();
+  }
+});
 const boards = require('../js/boards.js');
 const scene = require('../js/scene.js');
 const boardView = require('../js/board-view.js');
@@ -1201,6 +1214,35 @@ test('画面上の座標を盤の座標に変換する（盤の外も変換す�
   assert.equal(view.toBoardPoint(100, 100, { ...rect, height: 0 }), null);
 });
 
+test('盤の高さに合わせて縦座標を比例換算する', () => {
+  const rect = { left: 20, top: 40, width: 300, height: 210 };
+  for (const height of [300, 420, 640, 5000]) {
+    assert.deepEqual(view.toBoardPoint(170, 145, rect, height), { x: 300, y: height / 2 });
+    assert.deepEqual(view.toBoardPoint(320, 250, rect, height), { x: 600, y: height });
+    assert.deepEqual(view.toBoardPoint(-30, -170, rect, height), { x: -100, y: -height });
+  }
+  assert.deepEqual(view.toBoardPoint(170, 145, rect, 420), view.toBoardPoint(170, 145, rect));
+});
+
+test('盤の高さが不正なら 420 として座標を換算する', () => {
+  const rect = { left: 20, top: 40, width: 300, height: 210 };
+  for (const height of [undefined, null, false, true, {}, [], '300', '不正', 0, -1, Infinity, -Infinity, NaN]) {
+    assert.deepEqual(view.toBoardPoint(170, 145, rect, height), { x: 300, y: 210 });
+  }
+});
+
+test('盤の高さを指定しても不正な表示サイズ・座標は変換しない', () => {
+  const rect = { left: 20, top: 40, width: 300, height: 210 };
+  assert.equal(view.toBoardPoint(170, 145, null, 640), null);
+  for (const value of [undefined, null, '300', 0, -1, Infinity, NaN]) {
+    for (const key of ['width', 'height']) assert.equal(view.toBoardPoint(170, 145, { ...rect, [key]: value }, 640), null);
+  }
+  for (const value of [undefined, null, '300', Infinity, NaN]) {
+    assert.equal(view.toBoardPoint(value, 145, rect, 640), null);
+    assert.equal(view.toBoardPoint(170, value, rect, 640), null);
+  }
+});
+
 test('DOM がない Node でも画面モジュールを読み込める', () => {
   assert.doesNotThrow(() => require('../js/board-view.js'));
   assert.doesNotThrow(() => require('../js/app.js'));
@@ -1845,7 +1887,8 @@ function screen(search = '', width = 600, options = {}) {
     focus() { doc.activeElement = this; }
     getBoundingClientRect() {
       const measured = this.style.display === 'none' ? 0 : width;
-      return { left: 20, top: 40, width: measured, height: measured * 420 / 600 };
+      const [, , boardWidth, boardHeight] = (this.attributes.viewBox || '0 0 600 420').split(' ').map(Number);
+      return { left: 20, top: 40, width: measured, height: measured * boardHeight / boardWidth };
     }
     setPointerCapture(id) { this.capture = id; }
     hasPointerCapture(id) { return this.capture === id; }
@@ -1872,6 +1915,7 @@ function screen(search = '', width = 600, options = {}) {
   doc.defaultView = win;
   const host = new Element('main');
   const context = vm.createContext({ document: doc, URL, Hikari: { config: require('../js/config.js'),
+    scriptsMotion3: require('../content/scripts-motion3.js'), voiceDataMotion3: require('../content/voice-motion3.js'),
     scriptsIon3: require('../content/scripts-ion3.js'), voiceDataIon3: require('../content/voice-ion3.js'),
     scriptsWeather2: require('../content/scripts-weather2.js'), voiceDataWeather2: require('../content/voice-weather2.js'),
     scriptsElec2: require('../content/scripts-elec2.js'), voiceDataElec2: require('../content/voice-elec2.js'),
@@ -1911,8 +1955,8 @@ for (const { id } of boards.list()) {
   test(`${id}: SVG を描き、つまみ・矢印・文字を用意する`, () => {
     const ui = screen(), board = boards.get(id);
     const renderer = ui.api.boardView.create(ui.host, board);
-    assert.equal(ui.find(el => el.tagName === 'svg').attributes.viewBox, '0 0 600 ' + (id.startsWith('ion-') ? scene.trace(board.scene).matter.boardHeight : 420));
-    assert.ok(ui.find(el => el.tagName === (id === 'chem-equation' ? 'circle' : id.startsWith('ion-') || id.startsWith('weather-') || id.startsWith('chem-') || id.startsWith('elec-') ? 'path' : id === 'earth-quake' ? 'line' : id.startsWith('earth-') ? 'image' : id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
+    assert.equal(ui.find(el => el.tagName === 'svg').attributes.viewBox, '0 0 600 ' + (id.startsWith('motion-') || id.startsWith('ion-') ? view.layoutMotion(scene.trace(board.scene), view.sizes(600)).matter.boardHeight : 420));
+    assert.ok(ui.find(el => el.tagName === (id === 'chem-equation' ? 'circle' : id.startsWith('motion-') || id.startsWith('ion-') || id.startsWith('weather-') || id.startsWith('chem-') || id.startsWith('elec-') ? 'path' : id === 'earth-quake' ? 'line' : id.startsWith('earth-') ? 'image' : id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
     for (const handle of scene.handles(board.scene)) {
       const knob = ui.find(el => el.attributes['data-element-id'] === handle.elementId && el.attributes['data-handle'] === handle.handle);
       assert.equal(knob.attributes.tabindex, '0');
@@ -1940,6 +1984,7 @@ test('9 盤の見出し・吹き出し・SVG をカード内にこの順で描�
 test('描画した文字は配置計算の位置・大きさと一致し、ふち取りの倍率を固定する', () => {
   for (const width of [319, 375, 612]) for (const { id } of boards.list()) {
     const ui = screen('', width), board = boards.get(id), s = view.sizes(width), result = scene.trace(board.scene, { compact: width < 420, widthPx: width });
+    if (id.startsWith('motion-')) view.layoutMotion(result, s);
     s.boardHeight = result.matter?.boardHeight || 420;
     ui.api.boardView.create(ui.host, board);
     const data = boardView.labelData(board, result, s);
@@ -2257,7 +2302,7 @@ const scriptsBio1 = require('../content/scripts-bio1.js');
 const scriptsBio2 = require('../content/scripts-bio2.js');
 const scriptsLife3 = require('../content/scripts-life3.js');
 const scriptsEco3 = require('../content/scripts-eco3.js');
-const boardScripts = id => id.startsWith('ion-') ? require('../content/scripts-ion3.js') : id.startsWith('weather-') ? require('../content/scripts-weather2.js') : id.startsWith('elec-') ? require('../content/scripts-elec2.js') : id.startsWith('chem-') ? require('../content/scripts-chem2.js') : id.startsWith('earth-') ? require('../content/scripts-earth1.js') : id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
+const boardScripts = id => id.startsWith('motion-') ? require('../content/scripts-motion3.js') : id.startsWith('ion-') ? require('../content/scripts-ion3.js') : id.startsWith('weather-') ? require('../content/scripts-weather2.js') : id.startsWith('elec-') ? require('../content/scripts-elec2.js') : id.startsWith('chem-') ? require('../content/scripts-chem2.js') : id.startsWith('earth-') ? require('../content/scripts-earth1.js') : id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
 const explain = require('../js/explain.js');
 const voiceData = require('../content/voice-light.js');
 const settle = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
@@ -3068,7 +3113,7 @@ for (const { id } of boards.list()) {
     const timeline = explain.buildTimeline(steps, board.scene, scene.trace(board.scene), scene.handles(board.scene), { readMs: steps.map(step => explain.readMs(step.lines.E)) });
     const seen = new Set([currentWords(ui)]), readoutStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
     const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-    const forceToken = { 'ion-atom': 'label:counts', 'ion-electrolysis': 'label:result', 'ion-neutral': 'label:remain', 'ion-battery': 'label:poles', 'weather-pressure': 'label:pressure', 'weather-humidity': 'label:humidity', 'weather-cloud': 'label:temp', 'weather-front': 'label:station', 'elec-ohm': 'el:ammeter', 'elec-circuit': 'label:current', 'elec-power': 'label:power', 'elec-magnet': 'label:field', 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
+    const forceToken = { 'motion-compose': 'el:force-a', 'motion-slope': 'label:parallel', 'motion-work': 'label:force', 'motion-energy': 'label:height', 'ion-atom': 'label:counts', 'ion-electrolysis': 'label:result', 'ion-neutral': 'label:remain', 'ion-battery': 'label:poles', 'weather-pressure': 'label:pressure', 'weather-humidity': 'label:humidity', 'weather-cloud': 'label:temp', 'weather-front': 'label:station', 'elec-ohm': 'el:ammeter', 'elec-circuit': 'label:current', 'elec-power': 'label:power', 'elec-magnet': 'label:field', 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
     const firstReadout = (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) : readoutStep >= 0 ? readoutStep : labelStep >= 0 ? labelStep : steps.length - 1;
     const limit = timeline.total + steps.length * 100;
     for (let time = 0; time <= limit && !ui.find(el => el.className === 'explain-controls').hidden; time += 100) {
@@ -4594,7 +4639,7 @@ test('既存25盤も盤内・below・読み出しを許可された区切りだ�
       } else check(label.text, label.lines);
     }
     for (const el of elements(ui, el => el.attributes['data-picture-below'])) {
-      if (/^(elec|chem|weather|ion)-/.test(id)) assert.equal(el.children.map(c => c.textContent).join(''), el.textContent);
+      if (/^(motion|elec|chem|weather|ion)-/.test(id)) assert.equal(el.children.map(c => c.textContent).join(''), el.textContent);
       else check(el.textContent, el.children.filter(c => c.className === 'picture-phrase').map(c => c.textContent));
     }
     const readout = ui.find(el => el.className === 'readout');
@@ -6014,6 +6059,387 @@ for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ionIds.sli
       assert.deepEqual(b.scene, scene.moveElement(current, h.elementId, h.handle, mapped));
     }
     ui.mutations.length = 0;
+  }
+  renderer.destroy();
+});
+
+const motionIds = ['motion-compose', 'motion-slope', 'motion-work', 'motion-energy'];
+for (const width of [419, 420, 560, 1240]) for (const id of ['motion-slope', 'motion-work']) test(`運動凡例: ${id} ${width}px 色・印・間隔・境界`, () => {
+  const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
+  const size = view.sizes(width), u = size.unitPerPx, colors = require('../js/config.js').colors;
+  const luminance = color => {
+    const rgb = color.slice(1).match(/../g).map(v => parseInt(v, 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+    return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+  };
+  const keys = id === 'motion-slope' ? ['gravity', 'parallel', 'normal'] : ['force', 'gravity'];
+  for (const current of motionVariants(id)) {
+    renderer.setScene(current);
+    const icons = elements(ui, el => el.attributes['data-motion-legend']);
+    assert.deepEqual(icons.map(el => el.attributes['data-motion-legend']).sort(), width < 420 ? [] : [...keys].sort());
+    const texts = elements(ui, el => el.attributes['data-matter-text']), boxes = texts.map(pictureBox);
+    const height = Number(ui.find(el => el.tagName === 'svg').attributes.viewBox.split(' ')[3]);
+    boxes.forEach((box, i) => {
+      assert.ok(Math.min(box.left, 600 - box.right, box.top, height - box.bottom) / u >= 5 - .01);
+      assert.ok(Number(texts[i].attributes['font-size']) / u >= 16 - .01);
+      for (const other of boxes.slice(i + 1)) assert.ok(Math.hypot(Math.max(0, box.left - other.right, other.left - box.right), Math.max(0, box.top - other.bottom, other.top - box.bottom)) / u >= 4 - .01);
+    });
+    for (const icon of icons) {
+      const key = icon.attributes['data-motion-legend'], text = texts.find(el => el.attributes['data-matter-text'] === key);
+      const arrow = ui.find(el => el.attributes['data-matter'] === key), color = arrow.attributes.stroke;
+      assert.equal(icon.attributes.stroke, color);
+      if (key === 'parallel') {
+        assert.equal(text.attributes.fill, '#A85600'); assert.equal(color, colors.ray);
+      } else assert.equal(text.attributes.fill, color);
+      assert.ok((luminance(colors.paper) + .05) / (luminance(text.attributes.fill) + .05) >= 4.5);
+      const [x, y, length] = icon.attributes.d.match(/-?\d+(?:\.\d+)?/g).map(Number), box = pictureBox(text);
+      assert.ok(Math.abs(length / u - 18) < .01);
+      assert.ok((box.left - x - length) / u >= 6);
+      assert.ok(x >= 0 && x + length <= 600 && y - 4 * u >= 0 && y + 4 * u <= height);
+      const iconBox = { left: x - u, right: x + length + u, top: y - 5 * u, bottom: y + 5 * u };
+      for (const other of boxes) assert.equal(overlap(iconBox, other), false);
+    }
+    if (width >= 420 && id === 'motion-work') {
+      const gravity = texts.find(el => el.attributes['data-matter-text'] === 'gravity');
+      const rise = texts.find(el => el.attributes['data-matter-text'] === 'rise');
+      assert.equal(gravity.textContent, '重力 20 N'); assert.equal(rise.textContent, '物体は 1 m 上がる');
+      assert.equal(rise.attributes.fill, colors.text); assert.ok(pictureBox(rise).top > pictureBox(gravity).bottom);
+    }
+    for (const text of texts.filter(el => ['tape', 'formula', 'distance'].includes(el.attributes['data-matter-text']))) assert.equal(text.attributes.fill, colors.text);
+  }
+  renderer.destroy();
+});
+
+for (const width of [320, 375, 420, 560, 768, 1240]) for (const mode of ['compose', 'decompose']) test(`運動上余白: ${mode} ${width}px はじめの配置で16〜40px`, () => {
+  const ui = screen('', width), board = boards.get('motion-compose');
+  board.scene = scene.setOption(board.scene, 'view', mode);
+  const renderer = ui.api.boardView.create(ui.host, board), size = view.sizes(width);
+  const result = view.layoutMotion(scene.trace(board.scene, { widthPx: width }), size), p = result.matter;
+  const gridTop = Math.min(...p.lines.filter(l => l.key.startsWith('grid-')).flatMap(l => [l.from.y, l.to.y]));
+  const textTop = Math.min(...elements(ui, el => el.attributes['data-matter-text']).map(el => pictureBox(el).top));
+  const top = Math.min(gridTop, textTop, ...p.polylines.flatMap(l => l.points.map(v => v.y)), ...p.handles.map(h => h.y - size.knobRadius)) / size.unitPerPx;
+  assert.ok(top >= 16 && top <= 40, String(top));
+  const grid = ui.find(el => el.attributes['data-matter'] === 'grid-x-0');
+  assert.equal(Number(grid.attributes.y2), gridTop);
+  renderer.destroy();
+});
+
+function motionVariants(id) {
+  if (id === 'motion-compose') {
+    const all = [];
+    for (let x = 0; x <= 5; x++) for (let y = 0; y <= 3; y++) if (x || y) for (const b of [{ dx: x, dy: y }, { dx: 5 - x || 1, dy: 3 - y }]) {
+      const s = boards.get(id).scene; Object.assign(s.elements[0], { dx: x, dy: y }); Object.assign(s.elements[1], b); all.push(s);
+    }
+    for (let dx = 0; dx <= 10; dx++) for (let dy = 0; dy <= 6; dy++) if (dx || dy) {
+      const s = scene.setOption(boards.get(id).scene, 'view', 'decompose'); Object.assign(s.elements[2], { dx, dy }); all.push(s);
+    }
+    const goals = [[[5,0],[3,0]],[[1,2],[2,2]],[[2,2],[1,2]]].map(([a,b])=>{ const s=boards.get(id).scene;Object.assign(s.elements[0],{dx:a[0],dy:a[1]});Object.assign(s.elements[1],{dx:b[0],dy:b[1]});return s; });
+    return [boards.get(id).scene, ...goals, ...all];
+  }
+  if (id === 'motion-energy') return ['10','15','20'].flatMap(start => require('../js/motion.js').positions(start).map(v => {
+    const s = boards.get(id).scene; s.options.start = start; Object.assign(s.elements[0], v); return s;
+  }));
+  return bioVariants(id);
+}
+for (const width of [279, 335, 419, 420, 424, 599, 700, 1100]) for (const id of motionIds) test(`運動表示: ${id} ${width}px 全配置の文字・図形・折り返し`, () => {
+  const ui = screen('', width), b = boards.get(id), renderer = ui.api.boardView.create(ui.host, b), size = view.sizes(width), u = size.unitPerPx;
+  for (const current of motionVariants(id)) {
+    renderer.setScene(current);
+    const result = view.layoutMotion(scene.trace(current, { widthPx: width }), size), p = result.matter;
+    const texts = elements(ui, el => el.attributes['data-matter-text']), boxes = texts.map(pictureBox), below = elements(ui, el => el.attributes['data-matter-below']);
+    if (width >= 420) assert.equal(below.length, 0, id + '/' + width + '/' + below.map(el => el.textContent));
+    else {
+      assert.deepEqual(below.map(el=>el.attributes['data-matter-below']), id === 'motion-compose' ? [] : [{ 'motion-slope':'slope-summary', 'motion-work':'setup-summary', 'motion-energy':'energy-summary' }[id]]);
+      for (const row of below) { assert.match(row.textContent, /[0-9]/); assert.notEqual(row.style.whiteSpace, 'nowrap'); }
+    }
+    const segments = boardView.lineData(current, result).filter(l => l.width !== 1);
+    for (const [i, box] of boxes.entries()) {
+      const key = texts[i].attributes['data-matter-text'], context = id + '/' + width + '/' + key + '/' + JSON.stringify(current);
+      assert.ok(Number(texts[i].attributes['font-size']) / u >= 16 - .01, context);
+      assert.ok(Math.min(box.left, 600 - box.right, box.top, p.boardHeight - box.bottom) / u >= 5 - .01, context);
+      for (const other of boxes.slice(i + 1)) assert.ok(Math.hypot(Math.max(0, box.left - other.right, other.left - box.right), Math.max(0, box.top - other.bottom, other.top - box.bottom)) / u >= 4 - .01, context);
+      for (const line of segments) assert.equal(crossesLine(box, line, (line.width / 2 + 2) * u), false, context);
+      assertCirclesClear(box, [...p.points.map(point => ({ ...point, r: point.radius })), ...p.handles.map(h => ({ ...h, r: size.knobRadius }))]);
+      for (const frame of p.rectangles) if (!p.labels[key].inside?.includes(frame.key)) assert.equal(overlap(box, { left: frame.x - u, right: frame.x + frame.width + u, top: frame.y - u, bottom: frame.y + frame.height + u }), false, context);
+    }
+    for (const mark of result.marks) {
+      const matches = [...texts.filter(el => el.attributes['data-matter-text'] === mark.key), ...below.filter(el => el.attributes['data-matter-below'] === mark.key)];
+      assert.equal(matches.length, 1, mark.key); assert.equal(matches[0].textContent, mark.text, mark.key);
+      if (mark.tick) {
+        const box=pictureBox(matches[0]);
+        const axis=mark.key.startsWith('height-')?p.lines.find(l=>l.key==='height-tick-'+mark.key.slice(7)):p.lines.find(l=>l.key===(mark.key.startsWith('x-')?'x-axis':'y-axis'));
+        assert.ok(axis,mark.key);
+        const dx=Math.max(0,box.left-Math.max(axis.from.x,axis.to.x),Math.min(axis.from.x,axis.to.x)-box.right),dy=Math.max(0,box.top-Math.max(axis.from.y,axis.to.y),Math.min(axis.from.y,axis.to.y)-box.bottom);
+        assert.ok(Math.hypot(dx,dy)/u<=14,mark.key+'/目もりの距離');
+      }
+      const chunks = matches[0].children.filter(c => ['tspan','span'].includes(c.tagName)).map(c=>c.textContent);
+      for (const unit of mark.text.match(/\d+(?:\.\d+)? ?(?:N|cm|m|J|W|°|目もり)/g) || []) assert.ok(chunks.some(chunk=>chunk.includes(unit)), mark.key + '/' + unit);
+    }
+    if (width < 420) {
+      const low = Math.max(...boxes.map(b=>b.bottom), ...p.lines.flatMap(l=>[l.from.y,l.to.y]), ...p.points.map(v=>v.y+v.radius), ...p.rectangles.map(r=>r.y+r.height), ...p.handles.map(h=>h.y+size.knobRadius));
+      assert.ok((p.boardHeight-low)/u <= 28 && p.boardHeight >= low, id + '/下の余白');
+    }
+    ui.mutations.length = 0;
+  }
+  renderer.destroy();
+});
+for (const id of motionIds) for (const width of [279, 335, 419, 700]) for (const teacher of scripts.TEACHERS) {
+  test(`運動説明: ${id} ${width}px 先生${teacher.id} 幅なし時間割の全手16msで例外・NaNなし、最後は操作画面と一致`, () => {
+    const { ui, board, renderer } = animationBoard(id, width), result = scene.trace(board.scene);
+    const displayed = scene.trace(board.scene, { widthPx: width });
+    const steps = require('../content/scripts-motion3.js').BOARDS[id];
+    for (const step of steps) for (const token of step.draw) {
+      assert.ok(explain.resolve(token, board.scene, result, scene.handles(board.scene)).items.length, token);
+      assert.ok(explain.resolve(token, board.scene, displayed, scene.handles(board.scene)).items.length, width + '/' + token);
+    }
+    const timeline = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene), {
+      clipSeconds: require('../content/voice-motion3.js').CLIPS[id][teacher.id].map(c => c[1]),
+    });
+    for (const step of timeline.steps) for (let time = 0; time <= step.duration; time += 16) {
+      renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time);
+      const pen = ui.find(el => el.attributes.class === 'pen');
+      if (pen.hasAttribute('transform')) assert.ok(penTip(ui).every(Number.isFinite));
+      for (const change of ui.mutations) if (change.method === 'setAttribute') assert.doesNotMatch(change.element.attributes[change.key] || '', /NaN|Infinity|undefined/);
+      ui.mutations.length = 0;
+    }
+    for (const step of timeline.steps) {
+      renderer.setState(explain.stateAt(timeline, step.index, step.duration), step.start + step.duration);
+      for (const token of steps[step.index].draw) for (const item of explain.resolve(token, board.scene, displayed, scene.handles(board.scene)).items) {
+        const r = item.ref;
+        if (r.source === 'marks') {
+          const el = ui.find(el => el.attributes['data-matter-text'] === r.key || el.attributes['data-matter-below'] === r.key || el.attributes['data-matter-keys']?.split(' ').includes(r.key) || ['graph-x', 'graph-y'].includes(r.key) && el.attributes['data-matter-below'] === 'axes');
+          assert.ok(el && visible(el) && !el.hidden, token + '/' + r.key); assert.notEqual(el.attributes.opacity, '0');
+        } else if (r.source === 'matter' && r.index !== undefined) {
+          const key = displayed.matter[r.key][r.index].key, el = ui.find(el => el.attributes['data-matter'] === key);
+          assert.ok(el && visible(el), token + '/' + key); assert.notEqual(el.attributes.opacity, '0');
+        }
+      }
+    }
+    const snapshot = () => visibleElements(ui, el => el.attributes['data-matter'] || el.attributes['data-matter-text'] || el.attributes['data-matter-below'] || el.attributes['data-atom-symbol']).map(el => {
+      const attrs = { ...el.attributes }; delete attrs.display; return { tag: el.tagName, text: el.textContent, attrs };
+    });
+    renderer.setState(explain.finalState(timeline), timeline.total); const final = snapshot();
+    renderer.setState(null); assert.deepEqual(snapshot(), final); renderer.destroy();
+  });
+}
+
+for (const id of motionIds) test(`運動幅変更: ${id} 全配置・往復・説明の時間割が元の幅でも新規表示と一致`, () => {
+  const ui = screen('', 700), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
+  for (const current of motionVariants(id)) {
+    renderer.setState(null); renderer.setScene(current);
+    for (const width of [279, 700, 335, 420, 419, 1100]) {
+      ui.resize(width);
+      const fresh = screen('', width), other = fresh.api.boardView.create(fresh.host, { ...boards.get(id), scene: current });
+      assert.deepEqual(chemSnapshot(ui), chemSnapshot(fresh)); other.destroy();
+      ui.mutations.length = 0;
+    }
+  }
+  const snapshot = () => visibleElements(ui, el => el.attributes['data-matter'] || el.attributes['data-matter-text'] || el.attributes['data-matter-below'])
+    .map(el => { const attrs = { ...el.attributes }; delete attrs.display; return { tag: el.tagName, text: el.textContent, attrs }; });
+  renderer.setScene(boards.get(id).scene);
+  for (const sourceWidth of [279, 700]) {
+    const result = scene.trace(board.scene, { widthPx: sourceWidth });
+    const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, result, scene.handles(board.scene));
+    for (const width of [279, 700, 335, 420, 419]) {
+      ui.resize(width);
+      for (const step of timeline.steps) for (const time of [0, step.duration / 2, step.duration])
+        renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time);
+      renderer.setState(explain.finalState(timeline), timeline.total); const final = snapshot();
+      renderer.setState(null); assert.deepEqual(snapshot(), final, sourceWidth + ' → ' + width);
+      ui.mutations.length = 0;
+    }
+  }
+  renderer.destroy();
+});
+
+
+for (const width of [279,335,419,420,424,599,700,1100]) for (const id of motionIds) test(`運動切替: ${id} ${width}px ボタンの連続切替と新規画面が一致`,()=>{
+  const ui=openBio(id,width);
+  for(const current of bioVariants(id)) {
+    for(const [key,value] of Object.entries(current.options)) pressChem(ui,key,value);
+    const s=ui.current(),fresh=openBio(id,width,s); assert.deepEqual(chemSnapshot(ui),chemSnapshot(fresh));
+    assert.equal(ui.find(el=>el.className==='readout').textContent,boards.readout(id,scene.trace(s).measures,s).map(r=>r.text).join(''));
+    ui.mutations.length=0;
+  }
+  ui.button('はじめの配置にもどす').dispatch('click');assert.deepEqual(ui.current(),boards.get(id).scene);
+});
+test('運動説明: 指定された手から読み出しを表示する',()=>{
+  for(const [id,token] of [['motion-compose','el:force-a'],['motion-slope','label:parallel'],['motion-work','label:force'],['motion-energy','label:height']]) {
+    const ui=screen('?board='+id,279);startLesson(ui);const steps=boardScripts(id).BOARDS[id],at=steps.findIndex(s=>s.draw.includes(token));
+    for(let i=0;i<steps.length;i++) { assert.equal(ui.find(el=>el.className==='readout').hidden,i<at); if(i<steps.length-1){ui.button('次へ').dispatch('click');ui.button('次へ').dispatch('click');} }
+  }
+});
+for (const width of [375, 560, 1240]) for (const mode of ['compose', 'decompose', 'energy', 'ion']) {
+  test(`可変高さのドラッグ: ${mode} ${width}px 中心の押下と表示位置への移動`, () => {
+    const id = mode === 'energy' ? 'motion-energy' : mode === 'ion' ? 'ion-electrolysis' : 'motion-compose';
+    const ui = screen('', 600), board = boards.get(id);
+    if (mode === 'decompose') board.scene = scene.setOption(board.scene, 'view', mode);
+    const renderer = ui.api.boardView.create(ui.host, board), svg = ui.find(el => el.tagName === 'svg');
+    // つまみの DOM を残したまま幅と高さが変わる場合も確認する。
+    ui.resize(width);
+    const initial = board.scene;
+    const result = view.layoutMotion(scene.trace(initial, { widthPx: width }), view.sizes(width)), displayed = result.matter;
+    const height = Number(svg.attributes.viewBox.split(' ')[3]);
+    assert.notEqual(height, 420);
+    assert.equal(svg.getBoundingClientRect().height, width * height / 600);
+    const pointer = p => ({ pointerId: 7, clientX: 20 + p.x * width / 600, clientY: 40 + p.y * width / 600 });
+    for (const handle of view.forceHandles(scene.handles(initial), result, view.sizes(width))) {
+      const knob = () => ui.find(el => el.attributes['data-element-id'] === handle.elementId && el.attributes['data-handle'] === handle.handle);
+      const center = () => {
+        const [x, y] = knob().attributes.transform.slice(10, -1).split(' ').map(Number);
+        return { x, y };
+      };
+      for (const stationaryMove of [false, true]) {
+        renderer.setScene(initial);
+        const at = pointer(center());
+        knob().dispatch('pointerdown', at);
+        if (stationaryMove) svg.dispatch('pointermove', at);
+        svg.dispatch('pointerup', at);
+        assert.deepEqual(board.scene, initial);
+        assert.equal(svg.capture, null);
+      }
+      const element = initial.elements.find(e => e.id === handle.elementId);
+      const targets = displayed.grid ? [
+        { x: handle.x + displayed.grid.cell, y: handle.y, dx: element.dx + 1, dy: element.dy },
+        { x: handle.x, y: handle.y + (element.dy ? 1 : -1) * displayed.grid.cell,
+          dx: element.dx, dy: element.dy + (element.dy ? -1 : 1) },
+      ] : displayed.positions || [];
+      for (const target of targets) {
+        renderer.setScene(initial);
+        knob().dispatch('pointerdown', pointer(center()));
+        svg.dispatch('pointermove', pointer(target));
+        svg.dispatch('pointerup', pointer(target));
+        const expected = JSON.parse(JSON.stringify(initial));
+        Object.assign(expected.elements.find(e => e.id === handle.elementId), displayed.grid ?
+          { dx: target.dx, dy: target.dy } : { side: target.side, height: target.height });
+        assert.deepEqual(board.scene, expected);
+      }
+    }
+    renderer.destroy();
+  });
+}
+
+for (const width of [320, 375, 420, 560, 1240]) for (const mode of ['compose', 'decompose', 'energy']) {
+  test(`配置変化中のドラッグ: ${mode} ${width}px 押した位置からの差を保つ`, () => {
+    const ui = screen('', width), board = boards.get(mode === 'energy' ? 'motion-energy' : 'motion-compose');
+    if (mode === 'decompose') {
+      board.scene = scene.setOption(board.scene, 'view', mode);
+      board.scene.elements.find(e => e.id === 'f').dy = 0;
+    }
+    const initial = board.scene, id = mode === 'energy' ? 'bob' : mode === 'decompose' ? 'f' : 'a';
+    const renderer = ui.api.boardView.create(ui.host, board), svg = ui.find(el => el.tagName === 'svg');
+    const displayed = view.layoutMotion(scene.trace(initial, { widthPx: width }), view.sizes(width)).matter;
+    const h = displayed.handles.find(h => h.elementId === id);
+    const knob = ui.find(el => el.attributes['data-element-id'] === id && el.attributes['data-handle'] === h.handle);
+    const start = { pointerId: 7, clientX: 20 + h.x * width / 600, clientY: 40 + h.y * width / 600 };
+    const neighbor = displayed.positions?.[1];
+    const dx = mode === 'energy' ? (neighbor.x - h.x) * width / 600 : 0;
+    const dy = mode === 'energy' ? (neighbor.y - h.y) * width / 600 : -displayed.grid.cell * width / 600;
+    const at = n => ({ ...start, clientX: start.clientX + dx * n, clientY: start.clientY + dy * n });
+    const expected = n => {
+      const next = JSON.parse(JSON.stringify(initial));
+      Object.assign(next.elements.find(e => e.id === id), mode === 'energy' ?
+        { side: neighbor.side, height: neighbor.height } : { dx: 4, dy: n });
+      return next;
+    };
+    svg.dispatch('pointermove', at(1)); assert.deepEqual(board.scene, initial);
+    // 当たり判定の端を押しても、指の移動量だけで決める。
+    const offset = { x: 3, y: 2 };
+    const shifted = n => ({ ...at(n), clientX: at(n).clientX + offset.x, clientY: at(n).clientY + offset.y });
+    knob.dispatch('pointerdown', shifted(0));
+    const height = svg.attributes.viewBox;
+    svg.dispatch('pointermove', shifted(1)); assert.deepEqual(board.scene, expected(1));
+    assert.equal(svg.getBoundingClientRect().height, width * Number(svg.attributes.viewBox.split(' ')[3]) / 600);
+    for (let i = 0; i < 3; i++) {
+      svg.dispatch('pointermove', shifted(1)); assert.deepEqual(board.scene, expected(1));
+    }
+    if (mode !== 'energy') {
+      svg.dispatch('pointermove', shifted(2)); assert.deepEqual(board.scene, expected(2));
+      if (mode === 'compose' && width === 375) assert.notEqual(svg.attributes.viewBox, height);
+      for (let i = 0; i < 3; i++) {
+        svg.dispatch('pointermove', shifted(2)); assert.deepEqual(board.scene, expected(2));
+      }
+      svg.dispatch('pointermove', shifted(10));
+      assert.deepEqual(board.scene, expected(require('../js/config.js').motion[mode === 'compose' ? 'forceA' : 'forceF'].dy));
+      svg.dispatch('pointermove', shifted(1)); assert.deepEqual(board.scene, expected(1));
+    }
+    // スクロール・横移動・幅変更があっても、同じ client 座標は同じ値になる。
+    const measure = svg.getBoundingClientRect.bind(svg);
+    svg.getBoundingClientRect = () => ({ ...measure(), left: 80, top: -160 });
+    ui.resize(width + 40);
+    svg.dispatch('pointermove', shifted(1)); assert.deepEqual(board.scene, expected(1));
+    svg.dispatch('pointermove', { ...shifted(0), pointerId: 8 }); assert.deepEqual(board.scene, expected(1));
+    for (const value of [NaN, Infinity, -Infinity]) for (const key of ['clientX', 'clientY']) {
+      svg.dispatch('pointermove', { ...shifted(0), [key]: value }); assert.deepEqual(board.scene, expected(1));
+    }
+    for (const key of ['width', 'height']) {
+      svg.getBoundingClientRect = () => ({ ...measure(), [key]: 0 });
+      svg.dispatch('pointermove', shifted(0)); assert.deepEqual(board.scene, expected(1));
+    }
+    svg.getBoundingClientRect = measure;
+    svg.dispatch('pointermove', shifted(0)); assert.deepEqual(board.scene, initial);
+    svg.dispatch('pointerup', { pointerId: 8 }); assert.equal(svg.capture, 7);
+    svg.dispatch('pointercancel', start); assert.equal(svg.capture, null);
+    svg.dispatch('pointermove', shifted(1)); assert.deepEqual(board.scene, initial);
+    for (const value of [NaN, Infinity, -Infinity]) for (const key of ['clientX', 'clientY']) {
+      knob.dispatch('pointerdown', { ...start, [key]: value });
+      svg.dispatch('pointermove', shifted(1)); assert.deepEqual(board.scene, initial);
+      assert.equal(svg.capture, null);
+    }
+    for (const key of ['width', 'height']) {
+      svg.getBoundingClientRect = () => ({ ...measure(), [key]: 0 });
+      knob.dispatch('pointerdown', start);
+      svg.getBoundingClientRect = measure;
+      svg.dispatch('pointermove', shifted(1)); assert.deepEqual(board.scene, initial);
+      assert.equal(svg.capture, null);
+    }
+    renderer.destroy();
+  });
+}
+
+for (const width of [320, 375, 420, 560, 1240]) for (const id of [...weatherIds, ...ionIds.slice(1)]) test(`配置変化中の操作: ${id} ${width}px 1段動かしてもどす`, () => {
+  const ui = screen('', width), board = boards.get(id), initial = board.scene;
+  const renderer = ui.api.boardView.create(ui.host, board), svg = ui.find(el => el.tagName === 'svg');
+  const h = scene.handles(initial)[0], source = scene.trace(initial, { widthPx: width }).matter, base = scene.trace(initial).matter;
+  const shown = view.forceHandles([h], { matter: source }, view.sizes(width))[0];
+  const next = scene.stepHandle(initial, h.elementId, h.handle, h.handle === 'height' ? 'ArrowUp' : id === 'weather-front' ? 'ArrowLeft' : 'ArrowRight');
+  assert.notDeepEqual(next, initial);
+  const target = scene.handles(next)[0];
+  const scaleX = h.handle === 'height' ? 1 : source.control.width / base.control.width;
+  const scaleY = h.handle === 'height' ? source.control.height / base.control.height : 1;
+  const start = { pointerId: 7, clientX: 20 + shown.x * width / 600, clientY: 40 + shown.y * width / 600 };
+  const end = { ...start, clientX: start.clientX + (target.x - h.x) * scaleX * width / 600,
+    clientY: start.clientY + (target.y - h.y) * scaleY * width / 600 };
+  ui.find(el => el.attributes['data-handle'] === h.handle).dispatch('pointerdown', start);
+  svg.dispatch('pointermove', end); assert.deepEqual(board.scene, next);
+  const measure = svg.getBoundingClientRect.bind(svg);
+  svg.getBoundingClientRect = () => ({ ...measure(), left: -80, top: -200 });
+  ui.resize(width + 50);
+  for (let i = 0; i < 3; i++) {
+    svg.dispatch('pointermove', end); assert.deepEqual(board.scene, next);
+  }
+  svg.dispatch('pointermove', start); assert.deepEqual(board.scene, initial);
+  svg.dispatch('pointerup', start); assert.equal(svg.capture, null);
+  svg.dispatch('pointermove', end); assert.deepEqual(board.scene, initial);
+  renderer.destroy();
+});
+
+for(const width of [279,335,419,420,700,1100]) for(const id of ['motion-compose','motion-energy']) test(`運動操作: ${id} ${width}px 全配置のキーと表示座標からのドラッグ`,()=>{
+  const ui=screen('',width),b=boards.get(id),renderer=ui.api.boardView.create(ui.host,b),svg=ui.find(el=>el.tagName==='svg');
+  for(const current of motionVariants(id)) {
+    const displayed=view.layoutMotion(scene.trace(current,{widthPx:width}),view.sizes(width)).matter,base=scene.trace(current).matter;
+    for(const h of displayed.handles) {
+      const find=()=>ui.find(el=>el.attributes['data-element-id']===h.elementId && el.attributes['data-handle']===h.handle);
+      for(const key of ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown']) {renderer.setScene(current);find().dispatch('keydown',{key});assert.deepEqual(b.scene,scene.stepHandle(current,h.elementId,h.handle,key));}
+      for(const target of [h,{x:-1e6,y:-1e6},{x:1e6,y:1e6},{x:NaN,y:10},...(displayed.positions||[]).map(v=>({x:v.x+1,y:v.y+1}))]) {
+        renderer.setScene(current);find().dispatch('pointerdown',{pointerId:7,clientX:20+h.x*width/600,clientY:40+h.y*width/600});
+        svg.dispatch('pointermove',{pointerId:7,clientX:20+target.x*width/600,clientY:40+target.y*width/600});svg.dispatch('pointerup',{pointerId:7});
+        const origin=base.handles.find(v=>v.elementId===h.elementId);
+        const mapped=displayed.grid?{x:origin.x+(target.x-h.x)/displayed.grid.cell*base.grid.cell,y:origin.y+(target.y-h.y)/displayed.grid.cell*base.grid.cell}:{x:base.pivot.x+(target.x-displayed.pivot.x)/displayed.radius*base.radius,y:base.pivot.y+(target.y-displayed.pivot.y)/displayed.radius*base.radius};
+        assert.deepEqual(b.scene,scene.moveElement(current,h.elementId,h.handle,mapped));
+      }
+      assert.equal(find().children.find(el=>el.attributes.class==='knob-mark').textContent,id==='motion-compose'?'✥':'↔');
+    }
+    ui.mutations.length=0;
   }
   renderer.destroy();
 });

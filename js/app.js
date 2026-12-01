@@ -35,7 +35,9 @@
   const voiceDataWeather2 = node ? require('../content/voice-weather2.js') : root.Hikari.voiceDataWeather2;
   const scriptsIon3 = node ? require('../content/scripts-ion3.js') : root.Hikari.scriptsIon3;
   const voiceDataIon3 = node ? require('../content/voice-ion3.js') : root.Hikari.voiceDataIon3;
-  const content = { ion3: { scripts: scriptsIon3, voiceData: voiceDataIon3 }, weather2: { scripts: scriptsWeather2, voiceData: voiceDataWeather2 }, elec2: { scripts: scriptsElec2, voiceData: voiceDataElec2 }, chem2: { scripts: scriptsChem2, voiceData: voiceDataChem2 }, earth1: { scripts: scriptsEarth1, voiceData: voiceDataEarth1 }, matter1: { scripts: scriptsMatter1, voiceData: voiceDataMatter1 }, light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
+  const scriptsMotion3 = node ? require('../content/scripts-motion3.js') : root.Hikari.scriptsMotion3;
+  const voiceDataMotion3 = node ? require('../content/voice-motion3.js') : root.Hikari.voiceDataMotion3;
+  const content = { motion3: { scripts: scriptsMotion3, voiceData: voiceDataMotion3 }, ion3: { scripts: scriptsIon3, voiceData: voiceDataIon3 }, weather2: { scripts: scriptsWeather2, voiceData: voiceDataWeather2 }, elec2: { scripts: scriptsElec2, voiceData: voiceDataElec2 }, chem2: { scripts: scriptsChem2, voiceData: voiceDataChem2 }, earth1: { scripts: scriptsEarth1, voiceData: voiceDataEarth1 }, matter1: { scripts: scriptsMatter1, voiceData: voiceDataMatter1 }, light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
     force: { scripts: scriptsForce, voiceData: voiceDataForce }, bio1: { scripts: scriptsBio1, voiceData: voiceDataBio1 },
     bio2: { scripts: scriptsBio2, voiceData: voiceDataBio2 }, life3: { scripts: scriptsLife3, voiceData: voiceDataLife3 }, eco3: { scripts: scriptsEco3, voiceData: voiceDataEco3 } };
   const explain = node ? require('./explain.js') : root.Hikari.explain;
@@ -44,6 +46,10 @@
   const config = node ? require('./config.js') : root.Hikari.config;
   const credit = '音声: VOICEVOX Nemo（女声 2・3・4、男声 1・2・3）';
   const instructions = {
+    'motion-compose': '矢印の先の白い丸を引くと、力の大きさと向きを変えられるよ。「合成」と「分解」を切り替えると、はじめの力にもどるよ。',
+    'motion-slope': '下のボタンで、斜面のかたむきを変えられるよ。',
+    'motion-work': '下のボタンで、引き上げ方とかかった時間を変えられるよ。',
+    'motion-energy': 'おもり（白い丸）を引くと、ふりこの位置を変えられるよ。',
     'eco-pyramid': '下のボタンで、出来事と時間（段階）を変えられるよ。',
     'eco-carbon': '下のボタンで、はたらきをえらぶと、その矢印が太くなるよ。',
     'life-division': '下のボタンで、分裂の段階を ① から ⑤ まで進められるよ。',
@@ -518,7 +524,7 @@
       function updateReadoutVisibility() {
         const angleStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
         const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-        const forceToken = { 'ion-atom': 'label:counts', 'ion-electrolysis': 'label:result', 'ion-neutral': 'label:remain', 'ion-battery': 'label:poles', 'weather-pressure': 'label:pressure', 'weather-humidity': 'label:humidity', 'weather-cloud': 'label:temp', 'weather-front': 'label:station', 'elec-ohm': 'el:ammeter', 'elec-circuit': 'label:current', 'elec-power': 'label:power', 'elec-magnet': 'label:field', 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
+        const forceToken = { 'motion-compose': 'el:force-a', 'motion-slope': 'label:parallel', 'motion-work': 'label:force', 'motion-energy': 'label:height', 'ion-atom': 'label:counts', 'ion-electrolysis': 'label:result', 'ion-neutral': 'label:remain', 'ion-battery': 'label:poles', 'weather-pressure': 'label:pressure', 'weather-humidity': 'label:humidity', 'weather-cloud': 'label:temp', 'weather-front': 'label:station', 'elec-ohm': 'el:ammeter', 'elec-circuit': 'label:current', 'elec-power': 'label:power', 'elec-magnet': 'label:field', 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
         const first = (board.id.startsWith('bio-') || board.id.startsWith('life-') || board.id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) :
           angleStep >= 0 ? angleStep : labelStep >= 0 ? labelStep : steps.length - 1;
         const hidden = invalidScene || mode === 'start' || (mode === 'explain' && stepIndex < first);
