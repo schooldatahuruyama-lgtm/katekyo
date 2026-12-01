@@ -6,7 +6,7 @@ const explain = require('../js/explain.js');
 const scene = require('../js/scene.js');
 const boards = require('../js/boards.js');
 const scripts = { BOARDS: { ...require('../content/scripts-light.js').BOARDS, ...require('../content/scripts-sound.js').BOARDS,
-  ...require('../content/scripts-force.js').BOARDS, ...require('../content/scripts-matter1.js').BOARDS, ...require('../content/scripts-earth1.js').BOARDS, ...require('../content/scripts-chem2.js').BOARDS, ...require('../content/scripts-elec2.js').BOARDS, ...require('../content/scripts-weather2.js').BOARDS, ...require('../content/scripts-bio1.js').BOARDS, ...require('../content/scripts-bio2.js').BOARDS,
+  ...require('../content/scripts-force.js').BOARDS, ...require('../content/scripts-matter1.js').BOARDS, ...require('../content/scripts-earth1.js').BOARDS, ...require('../content/scripts-chem2.js').BOARDS, ...require('../content/scripts-elec2.js').BOARDS, ...require('../content/scripts-ion3.js').BOARDS, ...require('../content/scripts-weather2.js').BOARDS, ...require('../content/scripts-bio1.js').BOARDS, ...require('../content/scripts-bio2.js').BOARDS,
   ...require('../content/scripts-life3.js').BOARDS, ...require('../content/scripts-eco3.js').BOARDS } };
 
 function near(a, b) { assert.ok(Math.abs(a - b) < 1e-7, `${a} ≈ ${b}`); }
@@ -217,7 +217,7 @@ for (const { id } of boards.list()) {
       assert.ok(resolved.items.length > 0, token);
       resolved.items.forEach(item => checkRef(item, s, result, handles));
     }
-    assert.ok(steps.at(-1).draw.includes(id === 'weather-pressure' ? 'controls' : handles.length ? 'handles' : 'controls'));
+    assert.ok(steps.at(-1).draw.includes(['weather-pressure', 'ion-neutral'].includes(id) ? 'controls' : handles.length ? 'handles' : 'controls'));
     if (id === 'weather-pressure') assert.ok(steps.some(step => step.draw.includes('handles')));
     const tl = explain.buildTimeline(steps, s, result, handles, { clipSeconds: null, rate: 1 });
     const final = explain.finalState(tl);
@@ -430,6 +430,7 @@ function displayedText(item, result, handles) {
 }
 
 const keyWords = {
+  ...Object.fromEntries(Object.entries(require('../content/scripts-ion3.js').BOARDS).map(([id, steps]) => [id, steps.map(() => [])])),
   ...Object.fromEntries(Object.entries(require('../content/scripts-weather2.js').BOARDS).map(([id, steps]) => [id, steps.map((_, i) => id === 'weather-front' && i === 1 ? ['寒気', '暖気', '前線面'] : id === 'weather-front' && i === 3 ? ['積乱雲'] : [])])),
   ...Object.fromEntries(Object.entries(require('../content/scripts-elec2.js').BOARDS).map(([id, steps]) => [id, steps.map((_, i) => id === 'elec-circuit' && i === 0 ? ['直列回路'] : [])])),
   'chem-equation': [[], [], [], [], [], [], [], []],

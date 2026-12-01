@@ -106,6 +106,25 @@
       heaters: Object.freeze({ '6': { watts: 6, riseTenths: 8 }, '9': { watts: 9, riseTenths: 12 }, '18': { watts: 18, riseTenths: 24 } }),
       control: Object.freeze({ x: 50, y: 365, width: 200 }), forceLength: 70,
     }),
+    ion: Object.freeze({
+      atoms: Object.freeze({
+        na: { name: 'ナトリウム', protons: 11, symbol: 'Na', charge: 1, ion: 'ナトリウムイオン', formula: 'Na⁺' },
+        cl: { name: '塩素', protons: 17, symbol: 'Cl', charge: -1, ion: '塩化物イオン', formula: 'Cl⁻' },
+        mg: { name: 'マグネシウム', protons: 12, symbol: 'Mg', charge: 2, ion: 'マグネシウムイオン', formula: 'Mg²⁺' },
+        cu: { name: '銅', protons: 29, symbol: 'Cu', charge: 2, ion: '銅イオン', formula: 'Cu²⁺' },
+      }),
+      electrons: Object.freeze({ lose2: 2, lose1: 1, keep: 0, gain1: -1 }),
+      electrolysisMax: 5, batteryMax: 4, acid: 4, addedMax: 8,
+      sources: Object.freeze(['left-cathode', 'right-cathode']), graphs: Object.freeze(['h-oh', 'all']),
+      btb: Object.freeze({ acid: '黄色', neutral: '緑色', alkaline: '青色' }),
+      btbOpacity: .85,
+      natures: Object.freeze({ acid: '酸性', neutral: '中性', alkaline: 'アルカリ性' }),
+      metals: Object.freeze({
+        'zn-cu': { plate: '亜鉛板', solution: '硫酸亜鉛水溶液', ion: 'Zn²⁺' },
+        'mg-cu': { plate: 'マグネシウム板', solution: '硫酸マグネシウム水溶液', ion: 'Mg²⁺' },
+        'cu-cu': { plate: '銅板', solution: '硫酸銅水溶液', ion: 'Cu²⁺' },
+      }),
+    }),
     weather: Object.freeze({
       newtons: Object.freeze({ min: 10, max: 50, step: 10 }), temp: Object.freeze({ min: 0, max: 30, step: 5 }),
       height: Object.freeze({ min: 0, max: 2000, step: 100 }),
@@ -151,6 +170,7 @@
       ray: '#B45C00', bluePen: '#176AA3', redPen: '#B23A36', normal: '#67748B',
       green: '#216E43', paper: '#FAF7EE', blue: '#1A5CFF', background: '#EEF3FF',
       text: '#1B2430', mutedText: '#5B6676', white: '#FFFFFF', copper: '#B87333', cloud: '#DDE1E7',
+      btbYellow: '#F4CF40', btbGreen: '#51B875', btbBlue: '#5798E0',
     }),
   };
   Object.freeze(api);

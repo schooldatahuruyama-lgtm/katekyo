@@ -30,7 +30,7 @@ test('HTML の読み込み順と PRECACHE が一致し、全ファイルが実�
   assert.ok(cache.includes('./') && cache.includes('index.html'));
   assert.ok(cache.includes('assets/mascots/mascot_E.svg'));
   assert.ok(cache.includes('assets/pen.svg'));
-  for (const file of ['js/weather.js', 'content/scripts-weather2.js', 'content/voice-weather2.js', 'js/elec.js', 'content/scripts-elec2.js', 'content/voice-elec2.js', 'js/chem.js', 'content/scripts-chem2.js', 'content/voice-chem2.js', 'content/scripts-earth1.js', 'content/voice-earth1.js', 'js/matter.js', 'content/scripts-matter1.js', 'content/voice-matter1.js', 'js/force.js', 'content/scripts-force.js', 'content/voice-force.js',
+  for (const file of ['js/ion.js', 'content/scripts-ion3.js', 'content/voice-ion3.js', 'js/weather.js', 'content/scripts-weather2.js', 'content/voice-weather2.js', 'js/elec.js', 'content/scripts-elec2.js', 'content/voice-elec2.js', 'js/chem.js', 'content/scripts-chem2.js', 'content/voice-chem2.js', 'content/scripts-earth1.js', 'content/voice-earth1.js', 'js/matter.js', 'content/scripts-matter1.js', 'content/voice-matter1.js', 'js/force.js', 'content/scripts-force.js', 'content/voice-force.js',
     'js/picture.js', 'content/scripts-bio1.js', 'content/voice-bio1.js', 'content/scripts-bio2.js', 'content/voice-bio2.js', 'content/scripts-life3.js', 'content/voice-life3.js', 'content/scripts-eco3.js', 'content/voice-eco3.js']) {
     assert.ok(files.includes(file)); assert.ok(cache.includes(file));
   }
