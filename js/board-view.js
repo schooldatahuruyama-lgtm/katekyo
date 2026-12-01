@@ -21,13 +21,13 @@
     const obstacles = handles.map(handle => ({ x: handle.x, y: handle.y, r: size.knobRadius }));
     const padding = 3 * size.unitPerPx;
     if (result.matter) {
-      obstacles.forEach(circle => { circle.r = result.matter.narrow ? size.knobRadius : size.hitRadius; });
+      obstacles.forEach(circle => { circle.r = result.matter.narrow || result.matter.kind.startsWith('elec-') ? size.knobRadius : size.hitRadius; });
       const graph = result.matter.graph;
       const frames = [...result.matter.rectangles, ...result.matter.vessels];
       result.matter.points.forEach(point => obstacles.push({ x: point.x, y: point.y, r: point.radius + padding }));
       result.marks.forEach(mark => {
         const lines = mark.attached ? [mark.text] : math.matterTextLines(mark.text, mark.width, size.textSize);
-        const axis = graph && ['graph-y', 'graph-x', 'temperature', 'minutes'].includes(mark.key);
+        const axis = graph && (result.matter.kind.startsWith('elec-') ? ['graph-y', 'graph-x'] : ['graph-y', 'graph-x', 'temperature', 'minutes']).includes(mark.key);
         const graphNote = graph && ['kno3', 'nacl', 'added', 'graph-crystals', 'melting', 'boiling'].includes(mark.key);
         const model = result.matter.model, caption = model && ['state', 'state-note'].includes(mark.key);
         const inside = frames.find(frame => mark.inside?.includes(frame.key) && !frame.key.endsWith('-water'));
@@ -274,7 +274,7 @@
       // 時間割を作った幅と現在の幅が違うときは、同じ手の参照を今の図へ解き直す。
       // 形・文字の順番と進み具合を保ち、毎コマの trace や DOM の作り直しはしない。
       // 化学反応式は600pxを境に表の行と凡例が変わるため、現在の幅の参照を使う。
-      if (board.scene.kind === 'chem-equation' ||
+      if (board.scene.kind.startsWith('elec-') || board.scene.kind === 'chem-equation' ||
           ['chem-mass', 'chem-decompose', 'chem-heat'].includes(board.scene.kind) &&
           !!drawingState.chemNarrow !== !!drawingResult?.matter?.narrow) {
         const runs = [];
@@ -288,7 +288,8 @@
             const groups = [];
             for (const item of explain.resolve(token, board.scene, drawingResult, drawingHandles).items) {
               const last = groups.at(-1);
-              if (last && last[0].type === item.type && last[0].ref.field === item.ref.field) last.push(item);
+              if (last && (last[0].type === item.type || token === 'el:wire' && last[0].type !== 'text' && item.type !== 'text') &&
+                  last[0].ref.field === item.ref.field) last.push(item);
               else groups.push([item]);
             }
             drawingTargets.set(token, groups);
@@ -507,8 +508,9 @@
           'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'data-matter': r.key }, art);
         animate(el, [ref('rectangles', i)]);
       });
-      shapes.lines.forEach((l, i) => growingLine(ref('lines', i), l.from, l.to, C[l.color], l.width, false,
-        { 'stroke-dasharray': l.dashed ? '6 6' : 'none', 'data-matter': l.key }));
+      const drawLine = (l, i) => growingLine(ref('lines', i), l.from, l.to, C[l.color], l.width, false,
+        { 'stroke-dasharray': l.dashed ? '6 6' : 'none', 'data-matter': l.key });
+      shapes.lines.forEach((l, i) => { if (!l.foreground) drawLine(l, i); });
       shapes.polylines.forEach((l, i) => {
         const d = l.points.map((p, n) => (n ? 'L' : 'M') + p.x + ' ' + p.y).join(' ');
         const el = svgNode('path', { d, fill: 'none', stroke: C[l.color], 'stroke-width': l.width, pathLength: 1,
@@ -522,7 +524,7 @@
       });
       shapes.points.forEach((p, i) => {
         const el = svgNode('circle', { cx: p.x, cy: p.y, r: p.radius, fill: C[p.color], 'data-matter': p.key,
-          ...(p.atom ? { stroke: C.text, 'stroke-width': 1 } : {}) }, art);
+          ...(p.atom || p.outline ? { stroke: C.text, 'stroke-width': 1 } : {}) }, art);
         animate(el, [ref('points', i)]);
         if (p.symbol) {
           const symbol = svgNode('text', { x: p.x, y: p.y + s.textSize * .35, 'font-size': s.textSize, 'text-anchor': 'middle',
@@ -530,6 +532,8 @@
           animate(symbol, [ref('points', i)]);
         }
       });
+      // 導線のしるしは、白い断面を描いた後に重ねる。
+      shapes.lines.forEach((l, i) => { if (l.foreground) drawLine(l, i); });
     }
 
     function drawForce(shapes, s) {
@@ -718,7 +722,7 @@
         if (axes.some(i => places[i].hidden)) axes.forEach(i => { places[i].hidden = true; });
         const modelBelow = data.labels.some((label, i) => label.modelGroup && places[i].hidden);
         const rows = data.labels.flatMap((label, i) => places[i].hidden && !label.axis && !(modelBelow && label.modelGroup) ?
-          [{ key: label.id.slice(5), text: label.text, color: label.color, singleLine: !result.matter.kind.startsWith('chem-') && result.matter.labels[label.id.slice(5)].below }] : []);
+          [{ key: label.id.slice(5), text: label.text, color: label.color, singleLine: !result.matter.kind.startsWith('elec-') && !result.matter.kind.startsWith('chem-') && result.matter.labels[label.id.slice(5)].below }] : []);
         if (modelBelow) rows.push({ key: 'model', keys: ['model', 'state', 'state-note'],
           text: '粒のモデル: ' + result.matter.labels.state.text + '（' + result.matter.labels['state-note'].text + '）' });
         if (axes.some(i => places[i].hidden)) {
@@ -731,9 +735,12 @@
           el.setAttribute('data-matter-below', row.key); below.appendChild(el);
           if (row.color) el.style.color = row.color;
           if (row.singleLine) el.style.whiteSpace = 'nowrap';
-          (row.singleLine ? [row.text] : math.pictureTextChunks(row.text)).forEach((chunk, i) => {
+          const wrapUnits = result.matter.kind.startsWith('elec-') || result.matter.kind.startsWith('chem-');
+          (row.singleLine ? [row.text] : wrapUnits ? math.unitTextChunks(row.text) : math.pictureTextChunks(row.text)).forEach((chunk, i) => {
             if (i) el.appendChild(doc.createElement('wbr'));
-            const span = doc.createElement('span'); span.className = 'picture-phrase'; span.textContent = chunk; el.appendChild(span);
+            const span = doc.createElement('span');
+            span.className = wrapUnits ? (math.isUnitText(chunk) ? 'picture-unit' : 'picture-wrap') : 'picture-phrase';
+            span.textContent = chunk; el.appendChild(span);
           });
           animate(el, (row.keys || [row.key]).map(key => ({ source: 'marks', key, field: 'text' })));
           const anchors = Object.entries(result.matter.anchors).filter(([key, target]) =>
@@ -1083,6 +1090,10 @@
         const result = scene.trace(board.scene, { widthPx: width });
         const source = result.matter.control || result.matter.graph;
         const target = config.chem.layout[board.scene.kind === 'chem-mass' ? 'mass' : board.scene.kind === 'chem-decompose' ? 'timer' : 'heat'];
+        point.x = target.x + (point.x - source.x) / source.width * target.width;
+      }
+      if (board.scene.kind.startsWith('elec-')) {
+        const source = scene.trace(board.scene, { widthPx: width }).matter.control, target = config.elec.control;
         point.x = target.x + (point.x - source.x) / source.width * target.width;
       }
       event.preventDefault();

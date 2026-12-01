@@ -12,13 +12,16 @@
   const T = config.matter;
   const chem = typeof module === 'object' && module.exports ? require('./chem.js') : root.Hikari.chem;
   const C = config.chem;
+  const elec = typeof module === 'object' && module.exports ? require('./elec.js') : root.Hikari.elec;
+  const E = config.elec;
+  const elecKind = kind => ['elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet'].includes(kind);
   const chemKind = kind => ['chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat'].includes(kind);
   const matterKind = kind => ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state'].includes(kind);
   const S = config.sound;
   const F = config.force;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const KINDS = Object.freeze(['straight', 'reflect', 'mirror-image', 'refract', 'lens', 'lens-image',
-    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
+    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat', 'elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
   const W = config.width, H = config.height, M = config.motion.margin, GAP = config.motion.gap;
   const EPS = config.criticalEpsilon;
   const DEG = 180 / Math.PI;
@@ -70,6 +73,7 @@
     if (Object.keys(scene).some(key => !['id', 'kind', 'elements', 'options'].includes(key))) errors.push('シーンに知らない項目があります');
     if (!short(scene.id)) errors.push('シーンの id を短い文字列にしてください');
     if (!KINDS.includes(scene.kind)) errors.push('kind を盤の種類から選んでください');
+    if (elecKind(scene.kind)) return errors.concat(validateElec(scene));
     if (chemKind(scene.kind)) return errors.concat(validateChem(scene));
     if (!Array.isArray(scene.elements) || !scene.elements.length) {
       errors.push('elements に必要な部品を入れてください');
@@ -191,6 +195,36 @@
   }
 
   function empty() { return { rays: [], angles: [], images: [], marks: [], notes: [], measures: {}, sound: null, force: null, picture: null, matter: null }; }
+
+  function elecMeasures(scene) {
+    const o = scene.options, e = scene.elements[0];
+    return scene.kind === 'elec-ohm' ? elec.ohm(o.resistor, e.volts, e.tried) : scene.kind === 'elec-circuit' ?
+      elec.circuit(o.connection, o.order) : scene.kind === 'elec-power' ? elec.power(o.heater, e.minutes) : elec.magnet(o.current, o.magnet, o.amps);
+  }
+  function validateElec(scene) {
+    const errors = [], kind = scene.kind, type = { 'elec-ohm': 'source', 'elec-circuit': 'circuit', 'elec-power': 'timer', 'elec-magnet': 'wire' }[kind];
+    const options = { 'elec-ohm': ['resistor'], 'elec-circuit': ['connection', 'order'], 'elec-power': ['heater'], 'elec-magnet': ['current', 'magnet', 'amps'] }[kind];
+    if (!record(scene.options) || Object.keys(scene.options).length !== options.length || options.some(k => !Object.hasOwn(scene.options, k))) errors.push('電流の切り替えを決められた項目で指定してください');
+    if (!Array.isArray(scene.elements) || scene.elements.length !== 1 || !record(scene.elements[0])) errors.push('必要な部品を1つだけ入れてください');
+    else {
+      const e = scene.elements[0], keys = ['id', 'type', ...(kind === 'elec-ohm' ? ['volts', 'tried'] : kind === 'elec-power' ? ['minutes'] : [])];
+      if (!short(e.id) || e.type !== type || Object.keys(e).length !== keys.length || keys.some(k => !Object.hasOwn(e, k))) errors.push('部品の種類・id・項目が正しくありません');
+      if (kind === 'elec-ohm' && !Array.isArray(e.tried)) errors.push('ためした電圧は配列にしてください');
+    }
+    if (!errors.length && !elecMeasures(scene)) errors.push('数値は範囲内の整数、切り替えは決められた値にしてください。ためした点は重複なしの昇順で今の電圧を含めてください');
+    return errors;
+  }
+  function elecSetValue(scene, value) {
+    const next = copy(scene), e = next.elements[0];
+    if (scene.kind === 'elec-ohm') { e.volts = value; e.tried = [...new Set([...e.tried, value])].sort((a, b) => a - b); }
+    else e.minutes = value;
+    return next;
+  }
+  function elecHandle(scene) {
+    const ohm = scene.kind === 'elec-ohm', field = ohm ? 'volts' : 'minutes', range = E[field], l = E.control;
+    return { elementId: scene.elements[0].id, handle: field, label: ohm ? '電源の電圧' : '時間',
+      x: l.x + (scene.elements[0][field] - range.min) / (range.max - range.min) * l.width, y: l.y };
+  }
 
   function chemMeasures(scene) {
     const o = scene.options, e = scene.elements[0];
@@ -1001,6 +1035,181 @@
     }
   }
 
+  function traceElec(scene, result, layout = {}) {
+    const m = result.measures = elecMeasures(scene), kind = scene.kind;
+    const p = result.matter = { kind, rectangles: [], vessels: [], lines: [], polylines: [], points: [], labels: {}, anchors: {} };
+    // 実表示の余白を確保し、目もりの文字は自分の軸に固定する。
+    const w = Math.min(600, layout.widthPx > 0 ? layout.widthPx : 600), u = 600 / w, h = 420 / u;
+    const narrow = p.narrow = w < 420, pos = (x, y) => ({ x: x * u, y: y * u });
+    const text = (key, group, x, top, value, anchor = 'start', color = 'text') => {
+      const item = { key, group, ...pos(x, top + 16), text: value, width: 600, color, attached: true, anchor };
+      p.labels[key] = item; result.marks.push(item); return item;
+    };
+    const below = (key, group, value) => { const item = text(key, group, 0, 0, value); item.below = true; return item; };
+    const line = (key, group, x1, y1, x2, y2, color = 'text', dashed = false, width = 2) => {
+      const item = { key, group, from: pos(x1, y1), to: pos(x2, y2), color, dashed, width }; p.lines.push(item); return item;
+    };
+    const poly = (key, group, points, color = 'text', width = 2) => p.polylines.push({ key, group, points: points.map(([x, y]) => pos(x, y)), color, width });
+    const rect = (key, group, x, y, width, height, fill = 'paper', opacity = 1) =>
+      p.rectangles.push({ key, group, ...pos(x, y), width: width * u, height: height * u, fill, opacity });
+    const point = (key, group, x, y, radius = 5, color = 'bluePen') => {
+      const item = { key, group, ...pos(x, y), radius: radius * u, color }; p.points.push(item); return item;
+    };
+    const arrow = (key, group, x1, y1, x2, y2, color) => {
+      line(key, group, x1, y1, x2, y2, color, false, 3);
+      const dx = x2 - x1, dy = y2 - y1, n = Math.hypot(dx, dy), ax = dx / n, ay = dy / n;
+      poly(key + '-head', group, [[x2 - 8 * ax + 5 * ay, y2 - 8 * ay - 5 * ax], [x2, y2], [x2 - 8 * ax - 5 * ay, y2 - 8 * ay + 5 * ax]], color, 3);
+    };
+    const source = (x, y, left, right, group) => {
+      line('source-left', group, left, y, x - 6, y); line('source-right', group, x + 6, y, right, y);
+      line('source-long', group, x - 6, y - 16, x - 6, y + 16); line('source-short', group, x + 6, y - 9, x + 6, y + 9, 'text', false, 4);
+    };
+    const graph = (maxX, maxY, xs, ys, xTitle, yTitle) => {
+      const left = narrow ? 56 : w * .62, top = narrow ? 14 : 48, bottom = narrow ? h - 110 : h - 80, right = w - 20;
+      p.graph = { ...pos(left, bottom), width: (right - left) * u, height: (bottom - top) * u };
+      const xy = (x, y) => [left + x / maxX * (right - left), bottom - y / maxY * (bottom - top)];
+      poly('axes', 'graph', [[left, top], [left, bottom], [right, bottom]]);
+      xs.forEach(n => {
+        const [x, y] = xy(n, 0); line('graph-x-tick-' + n, 'graph', x, y, x, y + 5);
+        Object.assign(text('graph-x-' + n, 'graph', x, y + 12, String(n), 'middle'), { tick: true });
+      });
+      ys.forEach(n => {
+        const [x, y] = xy(0, n); line('graph-y-tick-' + n, 'graph', x - 5, y, x, y);
+        Object.assign(text('graph-y-' + n, 'graph', x - 12, y - 9.6, String(n), 'end'), { tick: true });
+      });
+      if (narrow) { below('graph-x', 'graph', xTitle); below('graph-y', 'graph', yTitle); }
+      else { text('graph-x', 'graph', (left + right) / 2, bottom + 40, xTitle, 'middle'); text('graph-y', 'graph', left - 15, 8, yTitle); }
+      return xy;
+    };
+    const guides = (xy, x, y) => {
+      const [px, py] = xy(x, y), [xx, yy] = xy(x, 0), [zx] = xy(0, y);
+      line('guide-x', 'graph-point', px, py, xx, yy, 'normal', true);
+      line('guide-y', 'graph-point', px, py, zx, py, 'normal', true);
+      p.current = point('current', 'graph-point', px, py, 6, 'redPen');
+    };
+    if (kind === 'elec-ohm' || kind === 'elec-power') {
+      const ohm = kind === 'elec-ohm', value = ohm ? m.volts : m.minutes, range = ohm ? E.volts : E.minutes;
+      const left = narrow ? 36 : 50 / u, right = narrow ? w - 36 : 250 / u, y = narrow ? h - 42 : Math.min(h - 42, E.control.y / u);
+      p.control = { ...pos(left, y), width: (right - left) * u };
+      p.handle = pos(left + (value - range.min) / (range.max - range.min) * (right - left), y);
+      line('control', 'handles', left, y, right, y, 'normal', false, 3);
+      for (let n = range.min; n <= range.max; n++) {
+        const x = left + (n - range.min) / (range.max - range.min) * (right - left);
+        line('control-tick-' + n, 'handles', x, y - 5, x, y + 9, 'normal');
+      }
+      text('control-value', 'handles', (left + right) / 2, y - 44, (ohm ? '電源の電圧 ' : '時間 ') + value + (ohm ? ' V' : ' 分'), 'middle');
+      [range.min, range.max].forEach(n => Object.assign(text('control-label-' + n, 'handles', n === range.min ? left : right, y + 16, n + (ohm ? ' V' : ' 分'), 'middle'), { tick: true }));
+      if (ohm) {
+        const amps = elec.ampsText(m.milliAmps), xy = graph(6, 600, [0, 3, 6], [0, 300, 600], '電圧〔V〕', '電流〔mA〕');
+        poly('relationship', 'graph-line', [xy(0, 0), xy(6, 6000 / Number(m.resistor))], 'bluePen', 3);
+        m.tried.forEach(v => point('tried-' + v, 'graph-point', ...xy(v, v * 1000 / Number(m.resistor)))); guides(xy, m.volts, m.milliAmps);
+        below('formula', 'label:formula', '電流 ＝ 電圧 ÷ 抵抗 ＝ ' + m.volts + ' V ÷ ' + m.resistor + ' Ω ＝ ' + amps + ' A');
+        if (narrow) {
+          below('circuit', 'el:circuit', '回路: 電源 ' + m.volts + ' V に抵抗 ' + m.resistor + ' Ω をつなぐ（電圧計 ' + m.volts + ' V・電流計 ' + amps + ' A）').groups = ['el:voltmeter', 'el:ammeter'];
+        } else {
+          const a = 40 / u, b = 250 / u, cx = (a + b) / 2, top = 90 / u, bottom = 285 / u, meterY = 190 / u;
+          poly('circuit', 'el:circuit', [[cx - 30 / u, top], [a, top], [a, bottom]]);
+          poly('circuit-right', 'el:circuit', [[cx + 30 / u, top], [b, top], [b, meterY - 20 / u]]);
+          line('circuit-bottom', 'el:circuit', b, meterY + 20 / u, b, bottom);
+          source(cx, bottom, a, b, 'el:circuit'); rect('resistor', 'el:circuit', cx - 30 / u, top - 12 / u, 60 / u, 24 / u, 'white');
+          text('resistor', 'el:circuit', cx, top + 18, '抵抗 ' + m.resistor + ' Ω', 'middle');
+          poly('voltmeter-wire', 'el:voltmeter', [[a + 25 / u, top], [a + 25 / u, 42 / u], [cx - 20 / u, 42 / u]]);
+          poly('voltmeter-return', 'el:voltmeter', [[cx + 20 / u, 42 / u], [b - 25 / u, 42 / u], [b - 25 / u, top]]);
+          // 計器の記号と測定値は、導線に重ならない位置に置く。
+          Object.assign(point('voltmeter', 'el:voltmeter', cx, 42 / u, 20 / u, 'white'), { outline: true, symbol: 'V' });
+          text('voltmeter', 'el:voltmeter', 212 / u, 10 / u, '電圧 ' + m.volts + ' V', 'start', 'bluePen');
+          Object.assign(point('ammeter', 'el:ammeter', b, meterY, 20 / u, 'white'), { outline: true, symbol: 'A' });
+          text('ammeter', 'el:ammeter', cx - 8, meterY - 9.6, '電流 ' + amps + ' A', 'middle', 'redPen');
+        }
+      } else {
+        const amps = elec.ampsText(m.amps10 * 100), temp = elec.tenthsText(m.tempTenths), xy = graph(5, 12, [0, 5], [0, 4, 8, 12], '時間〔分〕', '水の上昇温度〔℃〕（暫定）');
+        poly('relationship', 'graph-line', [xy(0, 0), xy(5, E.heaters[m.heater].riseTenths / 2)], 'bluePen', 3); guides(xy, m.minutes, m.riseTenths / 10);
+        below('formula', 'label:formula', '電力 ＝ 電圧 × 電流 ＝ 6 V × ' + amps + ' A ＝ ' + m.heater + ' W');
+        below('heat', 'label:heat', '熱量 ' + m.joules + ' J');
+        below('heat-formula', 'label:heat-formula', '熱量 ＝ 電力 × 時間 ＝ ' + m.heater + ' W × ' + m.minutes * 60 + ' 秒 ＝ ' + m.joules + ' J');
+        if (narrow) below('apparatus', 'el:apparatus', '装置: 水の中の電熱線 ' + m.heater + ' W に、電源 6 V をつなぐ（水の温度 ' + temp + ' ℃）').groups = ['el:thermometer', 'label:power'];
+        else {
+          const x = 60 / u, y = 130 / u, bw = 200 / u, bh = 150 / u;
+          rect('water', 'el:apparatus', x + 2, y + 40 / u, bw - 4, bh - 42 / u, 'bluePen', .12);
+          poly('beaker', 'el:apparatus', [[x, y], [x, y + bh], [x + bw, y + bh], [x + bw, y]]);
+          poly('heater', 'el:apparatus', [[x + 30 / u, y - 30 / u], [x + 30 / u, y + 90 / u], [x + 50 / u, y + 105 / u], [x + 70 / u, y + 75 / u], [x + 90 / u, y + 105 / u], [x + 110 / u, y + 90 / u], [x + 110 / u, y - 30 / u]], 'redPen', 3);
+          source(x + 70 / u, y - 30 / u, x + 30 / u, x + 110 / u, 'el:apparatus');
+          text('source', 'el:apparatus', x + bw / 2, 34 / u, '電源 6 V', 'middle');
+          text('power', 'label:power', x + bw / 2, y + bh + 8, '電熱線 ' + m.heater + ' W', 'middle');
+          rect('thermometer', 'el:thermometer', x + 160 / u, y - 24 / u, 8 / u, 140 / u, 'white');
+          rect('thermometer-liquid', 'el:thermometer', x + 162 / u, y + 114 / u - m.tempTenths / 4 / u, 4 / u, m.tempTenths / 4 / u, 'redPen');
+          text('temperature', 'el:thermometer', 240 / u, 88 / u, temp + ' ℃', 'start', 'redPen');
+        }
+      }
+    } else if (kind === 'elec-circuit') {
+      const series = m.connection === 'series', a = 30, b = w - 30, center = w / 2, scale = w / 420;
+      const top = narrow ? 64 : (series ? 65 : 60) * scale, bottom = narrow ? h - 54 : 207 * scale;
+      text('connection', 'el:circuit', center, 4, series ? '直列回路' : '並列回路', 'middle');
+      const resistor = (name, x, y, resistance, volts, milli) => {
+        const halfHeight = narrow ? 10 : 6 * scale;
+        rect('resistor-' + name, 'el:circuit', x - 22, y - halfHeight, 44, halfHeight * 2, 'white');
+        if (narrow) below('resistor-' + name, 'el:circuit', '抵抗 ' + name + '（' + resistance + ' Ω）: 電圧 ' + volts + ' V・電流 ' + elec.ampsText(milli) + ' A').groups = ['label:current', 'label:voltage'];
+        else {
+          text('resistor-' + name, 'el:circuit', x, y - 30 * scale, '抵抗 ' + name + ' ' + resistance + ' Ω', 'middle');
+          text('voltage-' + name, 'label:voltage', x - (series ? 0 : 50), y + (series ? 12 : 10) * scale, '電圧 ' + volts + ' V', 'middle', 'bluePen');
+          text('current-' + name, 'label:current', x + (series ? 0 : 50), y + (series ? 36 : 10) * scale, '電流 ' + elec.ampsText(milli) + ' A', 'middle', 'redPen');
+        }
+        if (narrow) text('name-' + name, 'el:circuit', x, y - 34, '抵抗 ' + name, 'middle');
+      };
+      if (series) {
+        const ax = w / 3, bx = w * 2 / 3;
+        poly('circuit-left', 'el:circuit', [[a, bottom], [a, top], [ax - 22, top]]);
+        line('circuit-middle', 'el:circuit', ax + 22, top, bx - 22, top);
+        poly('circuit-right', 'el:circuit', [[bx + 22, top], [b, top], [b, bottom]]);
+        resistor('A', ax, top, m.rA, m.vA, m.iAmilli); resistor('B', bx, top, m.rB, m.vB, m.iBmilli);
+        if (!narrow) text('current-source', 'label:current', center, bottom - 32 * scale, '電流 0.2 A', 'middle', 'redPen');
+      } else {
+        const y2 = narrow ? top + 48 : 170 * scale;
+        line('circuit-left', 'el:circuit', a, top, a, bottom); line('circuit-right', 'el:circuit', b, top, b, bottom);
+        [top, y2].forEach((y, i) => {
+          line('branch-left-' + i, 'el:circuit', a, y, center - 22, y); line('branch-right-' + i, 'el:circuit', center + 22, y, b, y);
+          resistor(i ? 'B' : 'A', center, y, i ? m.rB : m.rA, 6, i ? m.iBmilli : m.iAmilli);
+        });
+      }
+      source(center - (narrow ? 0 : 100 * scale), bottom, a, b, 'el:circuit');
+      text('source', 'el:circuit', center, bottom + (narrow ? 24 : 10 * scale), '電源 6 V', 'middle');
+      // 広い盤は回路の下にまとめを置く。並列の各枝は名前の下に抵抗と測定値をまとめる。
+      (narrow ? below : (key, group, value) => text(key, group, center, 241 * scale, value, 'middle'))('current', 'label:current', series ? '電流はどこも同じ' : '電流は ' + elec.ampsText(m.iAmilli) + ' A ＋ ' + elec.ampsText(m.iBmilli) + ' A ＝ 0.9 A');
+      (narrow ? below : (key, group, value) => text(key, group, 10 * scale, 265 * scale, value))('sum', 'label:sum', series ? '電圧は ' + m.vA + ' V ＋ ' + m.vB + ' V ＝ 6 V' : '電圧はどちらも 6 V');
+      (narrow ? below : (key, group, value) => text(key, group, w - 10 * scale, 265 * scale, value, 'end'))('total', 'label:total', '全体の抵抗 ' + m.totalOhmsText);
+    } else {
+      const x = w / 2, y = h / 2, poleX = w * .3, poleWidth = w * .48, poleHeight = narrow ? 28 : 50;
+      text('title', 'el:magnet', 12, 4, '横から見た図');
+      const top = y - (narrow ? 52 : 100), bottom = y + (narrow ? 28 : 50);
+      rect('magnet-back', 'el:magnet', poleX + poleWidth, top, 24, bottom + poleHeight - top);
+      [['top', top, m.magnet === 'n-up' ? 'N 極' : 'S 極'], ['bottom', bottom, m.magnet === 'n-up' ? 'S 極' : 'N 極']].forEach(([key, py, name]) => {
+        rect('pole-' + key, 'el:magnet', poleX, py, poleWidth, poleHeight, 'white');
+        text('pole-' + key, 'el:magnet', poleX + 12, py + (poleHeight - 19.2) / 2, name).inside = ['pole-' + key];
+      });
+      [w * .68, w * .74].forEach((fx, i) => arrow('field-' + i, 'label:field', fx, m.field === 'down' ? top + poleHeight + 5 : bottom - 5,
+        fx, m.field === 'down' ? bottom - 5 : top + poleHeight + 5, 'green'));
+      (narrow ? below : (key, group, value) => text(key, group, x, bottom + poleHeight + 20, value, 'middle'))('field', 'label:field', '磁界の向き ' + (m.field === 'down' ? '上（N 極）→下（S 極）' : '下（N 極）→上（S 極）'));
+      point('wire', 'el:wire', x, y, 12, 'white').outline = true;
+      if (m.current === 'in') {
+        const d = 12 * .6 / Math.SQRT2;
+        line('wire-cross-1', 'el:wire', x - d, y - d, x + d, y + d).foreground = true;
+        line('wire-cross-2', 'el:wire', x - d, y + d, x + d, y - d).foreground = true;
+      }
+      else point('wire-dot', 'el:wire', x, y, 3, 'text');
+      if (narrow) below('wire', 'el:wire', '導線（ブランコ）: 電流 ' + (m.current === 'in' ? '手前→奥' : '奥→手前'));
+      else {
+        text('wire', 'el:wire', x, y + 20, '電流 ' + (m.current === 'in' ? '手前→奥' : '奥→手前'), 'middle');
+        text('wire-name', 'el:wire', x + 50, 44, '導線（ブランコ）');
+      }
+      const sign = m.force === 'left' ? -1 : 1, length = E.forceLength / u * m.arrowScale, from = x + sign * 16;
+      arrow('force', 'label:force', from, y, from + sign * length, y, 'ray');
+      const forceLine = p.lines.find(l => l.key === 'force');
+      forceLine.from.x = Math.round(forceLine.from.x); forceLine.to.x = forceLine.from.x + sign * E.forceLength * m.arrowScale;
+      (narrow ? below : (key, group, value) => text(key, group, x + sign * 170, y - 40, value, 'middle'))('force', 'label:force', '力の向き ' + (m.force === 'left' ? '左' : '右'));
+      p.anchors.force = { ...pos(from + sign * length / 2, y), radius: 20 * u, labelKeys: ['force'] };
+    }
+  }
+
   function traceQuake(scene, result) {
     const m = result.measures = matter.quake(part(scene, 'station').distance), g = config.earth.graph;
     const p = result.matter = { kind: scene.kind, graph: { ...g }, rectangles: [], vessels: [], lines: [], polylines: [], points: [], labels: {}, anchors: {} };
@@ -1036,6 +1245,7 @@
     const result = empty();
     const errors = validateScene(scene);
     if (errors.length) { result.notes.push('この図は表示できません', ...errors); return result; }
+    if (elecKind(scene.kind)) { traceElec(scene, result, layout); return result; }
     if (chemKind(scene.kind)) { traceChem(scene, result, layout); return result; }
     if (scene.kind === 'earth-quake') { traceQuake(scene, result); return result; }
     if (matterKind(scene.kind)) { traceMatter(scene, result, layout); return result; }
@@ -1050,6 +1260,7 @@
 
   function handles(scene) {
     if (validateScene(scene).length) return [];
+    if (elecKind(scene.kind)) return ['elec-ohm', 'elec-power'].includes(scene.kind) ? [elecHandle(scene)] : [];
     if (chemKind(scene.kind)) return scene.kind === 'chem-equation' ? [] : [{ elementId: scene.elements[0].id, handle: scene.kind === 'chem-mass' ? 'mass' : 'minutes', label: scene.kind === 'chem-mass' ? '金属の質量' : '時間', ...chemPosition(scene) }];
     if (scene.kind === 'earth-quake') return [{ elementId: part(scene, 'station').id, handle: 'distance', label: '震源からの距離',
       x: config.earth.handleX, y: config.earth.graph.y - part(scene, 'station').distance / 240 * config.earth.graph.height }];
@@ -1135,6 +1346,10 @@
 
   function stepHandle(scene, elementId, handle, key) {
     if (validateScene(scene).length) return scene;
+    if (elecKind(scene.kind)) {
+      if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle) || !['ArrowLeft', 'ArrowRight'].includes(key)) return scene;
+      const r = E[handle]; return elecSetValue(scene, clamp(scene.elements[0][handle] + (key === 'ArrowRight' ? 1 : -1), r.min, r.max));
+    }
     if (chemKind(scene.kind)) {
       if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle) || !['ArrowLeft', 'ArrowRight'].includes(key)) return scene;
       const r = chemRange(scene), e = scene.elements[0], value = handle === 'mass' ? e.massTenths : e.minutes;
@@ -1163,6 +1378,10 @@
     if (!record(point) || !number(point.x) || !number(point.y)) return scene;
     if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle)) return scene;
     const next = copy(scene), e = next.elements.find(item => item.id === elementId);
+    if (elecKind(scene.kind)) {
+      const r = E[handle], l = E.control;
+      return elecSetValue(scene, r.min + Math.round((clamp(point.x, l.x, l.x + l.width) - l.x) / l.width * (r.max - r.min)));
+    }
     if (chemKind(scene.kind)) {
       const r = chemRange(scene), l = C.layout[scene.kind === 'chem-mass' ? 'mass' : scene.kind === 'chem-decompose' ? 'timer' : 'heat'];
       return chemSetValue(scene, clamp(Math.round((clamp(point.x, l.x, l.x + l.width) - l.x) / l.width * r.max / r.step) * r.step, r.min, r.max));
@@ -1262,6 +1481,12 @@
   }
 
   function setOption(scene, key, value) {
+    if (!validateScene(scene).length && elecKind(scene.kind)) {
+      if (!Object.hasOwn(scene.options, key)) return scene;
+      const next = copy(scene); next.options[key] = value;
+      if (scene.kind === 'elec-ohm' && value !== scene.options.resistor) next.elements[0].tried = [next.elements[0].volts];
+      return validateScene(next).length ? scene : next;
+    }
     if (!validateScene(scene).length && chemKind(scene.kind)) {
       if (!Object.hasOwn(scene.options, key)) return scene;
       const next = copy(scene); next.options[key] = value;

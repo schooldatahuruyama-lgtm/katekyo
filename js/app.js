@@ -29,7 +29,9 @@
   const scriptsChem2 = node ? require('../content/scripts-chem2.js') : root.Hikari.scriptsChem2;
   const voiceDataChem2 = node ? require('../content/voice-chem2.js') : root.Hikari.voiceDataChem2;
   const voiceDataEarth1 = node ? require('../content/voice-earth1.js') : root.Hikari.voiceDataEarth1;
-  const content = { chem2: { scripts: scriptsChem2, voiceData: voiceDataChem2 }, earth1: { scripts: scriptsEarth1, voiceData: voiceDataEarth1 }, matter1: { scripts: scriptsMatter1, voiceData: voiceDataMatter1 }, light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
+  const scriptsElec2 = node ? require('../content/scripts-elec2.js') : root.Hikari.scriptsElec2;
+  const voiceDataElec2 = node ? require('../content/voice-elec2.js') : root.Hikari.voiceDataElec2;
+  const content = { elec2: { scripts: scriptsElec2, voiceData: voiceDataElec2 }, chem2: { scripts: scriptsChem2, voiceData: voiceDataChem2 }, earth1: { scripts: scriptsEarth1, voiceData: voiceDataEarth1 }, matter1: { scripts: scriptsMatter1, voiceData: voiceDataMatter1 }, light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
     force: { scripts: scriptsForce, voiceData: voiceDataForce }, bio1: { scripts: scriptsBio1, voiceData: voiceDataBio1 },
     bio2: { scripts: scriptsBio2, voiceData: voiceDataBio2 }, life3: { scripts: scriptsLife3, voiceData: voiceDataLife3 }, eco3: { scripts: scriptsEco3, voiceData: voiceDataEco3 } };
   const explain = node ? require('./explain.js') : root.Hikari.explain;
@@ -61,6 +63,10 @@
     'sound-string': '白い丸で、ことじとはじく強さを動かせるよ。下の切り替えもためそう。',
     'sound-speed': '白い丸で、見る人の位置を変えられるよ。',
     'earth-quake': '右の白い丸を上下に引くと、震源からの距離を変えられるよ。',
+    'elec-ohm': '白い丸を左右に引くと、電源の電圧を変えられるよ。抵抗は下のボタンで替えよう。抵抗を替えると、ためした点は消えるよ。',
+    'elec-circuit': '下のボタンで、つなぎ方と抵抗のならびを変えられるよ。',
+    'elec-power': '白い丸を左右に引くと、電流を流す時間を変えられるよ。電熱線は下のボタンで替えよう。',
+    'elec-magnet': '下のボタンで、電流の向き・磁石の向き・電流の大きさを変えられるよ。',
     'chem-equation': '下のボタンで、化学式の前の数（係数）と反応を変えられるよ。',
     'chem-mass': 'グラフの白い丸を左右に引くと、金属の質量を変えられるよ。金属を切り替えると、質量ははじめの値にもどり、ためした点も消えるよ。',
     'chem-decompose': '右上の白い丸を左右に引くと、電流を流した時間を変えられるよ。モデルの小さい丸は水素原子、大きい丸は酸素原子。',
@@ -99,10 +105,20 @@
     let chosenTeacher = false;
     try { chosenTeacher = scripts.TEACHERS.some(t => t.id === JSON.parse(storage.getItem(prefs.KEY))?.teacher); } catch (_) { /* 初めての端末。 */ }
     const save = () => prefs.save(storage, settings);
+    function setText(el, text) {
+      if (typeof text !== 'string' || !text.includes('Ω')) { el.textContent = text; return; }
+      el.replaceChildren();
+      // HTML として解釈せず、Ω だけ専用の書体で表示する。
+      text.split(/(Ω)/u).filter(Boolean).forEach(part => {
+        const span = doc.createElement('span');
+        if (part === 'Ω') span.className = 'unit-ohm';
+        span.textContent = part; el.appendChild(span);
+      });
+    }
     function element(tag, className, text, parent) {
       const el = doc.createElement(tag);
       if (className) el.className = className;
-      if (text !== undefined) el.textContent = text;
+      if (text !== undefined) setText(el, text);
       if (parent) parent.appendChild(el);
       return el;
     }
@@ -490,7 +506,7 @@
       function updateReadoutVisibility() {
         const angleStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
         const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-        const forceToken = { 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
+        const forceToken = { 'elec-ohm': 'el:ammeter', 'elec-circuit': 'label:current', 'elec-power': 'label:power', 'elec-magnet': 'label:field', 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
         const first = (board.id.startsWith('bio-') || board.id.startsWith('life-') || board.id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) :
           angleStep >= 0 ? angleStep : labelStep >= 0 ? labelStep : steps.length - 1;
         const hidden = invalidScene || mode === 'start' || (mode === 'explain' && stepIndex < first);
@@ -530,7 +546,7 @@
           if (completed.has(prompt.id) || !boards.checkPrompt(prompt, result.measures, board.scene)) return;
           completed.add(prompt.id);
           const item = promptNodes.get(prompt.id);
-          item.row.classList.add('done'); item.check.textContent = '✓'; item.text.textContent = prompt.text + ' できた！';
+          item.row.classList.add('done'); item.check.textContent = '✓'; setText(item.text, prompt.text + ' できた！');
         });
         const currentControls = board.controls;
         controls.hidden = !currentControls.length;
@@ -556,7 +572,7 @@
         currentControls.forEach(control => {
           const name = controlNodes.get(control.key + ':label');
           if (name && name.textContent !== control.label) {
-            name.textContent = control.label; controlNodes.get(control.key + ':group').setAttribute('aria-label', control.label);
+            setText(name, control.label); controlNodes.get(control.key + ':group').setAttribute('aria-label', control.label);
           }
           const reason = controlNodes.get(control.key + ':reason');
           if (reason) { reason.textContent = control.reason; reason.hidden = !control.reason; }
@@ -564,7 +580,7 @@
           const el = controlNodes.get(control.key + ':' + choice.value);
           const selectedValue = board.id === 'bio-reflex' && control.key === 'spot' ? result.measures.spot : board.scene.options[control.key];
           const selected = selectedValue === choice.value;
-          el.textContent = (control.label && selected ? '✓ ' : '') + choice.label;
+          setText(el, (control.label && selected ? '✓ ' : '') + choice.label);
           el.setAttribute('aria-pressed', String(selected));
           el.disabled = control.enabled === false || choice.enabled === false;
           if (reason && control.reason) el.setAttribute('aria-describedby', reason.id);

@@ -6,7 +6,7 @@ const explain = require('../js/explain.js');
 const scene = require('../js/scene.js');
 const boards = require('../js/boards.js');
 const scripts = { BOARDS: { ...require('../content/scripts-light.js').BOARDS, ...require('../content/scripts-sound.js').BOARDS,
-  ...require('../content/scripts-force.js').BOARDS, ...require('../content/scripts-matter1.js').BOARDS, ...require('../content/scripts-earth1.js').BOARDS, ...require('../content/scripts-chem2.js').BOARDS, ...require('../content/scripts-bio1.js').BOARDS, ...require('../content/scripts-bio2.js').BOARDS,
+  ...require('../content/scripts-force.js').BOARDS, ...require('../content/scripts-matter1.js').BOARDS, ...require('../content/scripts-earth1.js').BOARDS, ...require('../content/scripts-chem2.js').BOARDS, ...require('../content/scripts-elec2.js').BOARDS, ...require('../content/scripts-bio1.js').BOARDS, ...require('../content/scripts-bio2.js').BOARDS,
   ...require('../content/scripts-life3.js').BOARDS, ...require('../content/scripts-eco3.js').BOARDS } };
 
 function near(a, b) { assert.ok(Math.abs(a - b) < 1e-7, `${a} ≈ ${b}`); }
@@ -429,6 +429,7 @@ function displayedText(item, result, handles) {
 }
 
 const keyWords = {
+  ...Object.fromEntries(Object.entries(require('../content/scripts-elec2.js').BOARDS).map(([id, steps]) => [id, steps.map((_, i) => id === 'elec-circuit' && i === 0 ? ['直列回路'] : [])])),
   'chem-equation': [[], [], [], [], [], [], [], []],
   'chem-mass': [[], [], [], [], [], [], [], [], []],
   'chem-decompose': [[], [], [], [], [], [], [], []],

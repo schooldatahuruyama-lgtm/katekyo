@@ -1760,7 +1760,7 @@ for (const width of [264, 319, 375, 612, 1100]) {
       assertLinesClear(data.labels, placed, lines, s);
       data.labels.forEach((label, i) => {
         assert.equal(label.priority, label.matter && label.tick ? 0 : label.id.startsWith('angle-name') ? 2 : label.id.startsWith('angle') || label.id.startsWith('tick-') ? 0 :
-          label.id.startsWith('handle') || label.id === 'mark-force' ? 1 : label.id.startsWith('image') ? 3 : 4);
+          label.id.startsWith('handle') || label.id === 'mark-force' && !label.matter ? 1 : label.id.startsWith('image') ? 3 : 4);
         if (label.fixed) assert.equal(placed[i].hidden, false);
         if (width >= 612 && !id.startsWith('earth-') && !id.startsWith('life-') && !label.matter && (label.id.startsWith('mark-') || label.id.startsWith('handle-'))) {
           assert.equal(placed[i].hidden, false, id + ': ' + label.text);
@@ -1872,6 +1872,7 @@ function screen(search = '', width = 600, options = {}) {
   doc.defaultView = win;
   const host = new Element('main');
   const context = vm.createContext({ document: doc, URL, Hikari: { config: require('../js/config.js'),
+    scriptsElec2: require('../content/scripts-elec2.js'), voiceDataElec2: require('../content/voice-elec2.js'),
     scriptsChem2: require('../content/scripts-chem2.js'), voiceDataChem2: require('../content/voice-chem2.js'),
     scriptsEarth1: require('../content/scripts-earth1.js'), voiceDataEarth1: require('../content/voice-earth1.js'),
     scriptsMatter1: require('../content/scripts-matter1.js'), voiceDataMatter1: require('../content/voice-matter1.js'),
@@ -1909,7 +1910,7 @@ for (const { id } of boards.list()) {
     const ui = screen(), board = boards.get(id);
     const renderer = ui.api.boardView.create(ui.host, board);
     assert.equal(ui.find(el => el.tagName === 'svg').attributes.viewBox, '0 0 600 420');
-    assert.ok(ui.find(el => el.tagName === (id === 'chem-equation' ? 'circle' : id.startsWith('chem-') ? 'path' : id === 'earth-quake' ? 'line' : id.startsWith('earth-') ? 'image' : id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
+    assert.ok(ui.find(el => el.tagName === (id === 'chem-equation' ? 'circle' : id.startsWith('chem-') || id.startsWith('elec-') ? 'path' : id === 'earth-quake' ? 'line' : id.startsWith('earth-') ? 'image' : id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
     for (const handle of scene.handles(board.scene)) {
       const knob = ui.find(el => el.attributes['data-element-id'] === handle.elementId && el.attributes['data-handle'] === handle.handle);
       assert.equal(knob.attributes.tabindex, '0');
@@ -2250,7 +2251,7 @@ const scriptsBio1 = require('../content/scripts-bio1.js');
 const scriptsBio2 = require('../content/scripts-bio2.js');
 const scriptsLife3 = require('../content/scripts-life3.js');
 const scriptsEco3 = require('../content/scripts-eco3.js');
-const boardScripts = id => id.startsWith('chem-') ? require('../content/scripts-chem2.js') : id.startsWith('earth-') ? require('../content/scripts-earth1.js') : id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
+const boardScripts = id => id.startsWith('elec-') ? require('../content/scripts-elec2.js') : id.startsWith('chem-') ? require('../content/scripts-chem2.js') : id.startsWith('earth-') ? require('../content/scripts-earth1.js') : id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
 const explain = require('../js/explain.js');
 const voiceData = require('../content/voice-light.js');
 const settle = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
@@ -2561,7 +2562,7 @@ test('start・end・middle の文字の切り抜きは箱の左端から始ま�
     for (const [index, text] of elements(ui, el => el.tagName === 'text' && !el.attributes['data-atom-symbol'] && el.attributes.class !== 'picture-error').entries()) {
       const anchor = text.attributes['text-anchor']; anchors.add(anchor);
       const size = Number(text.attributes['font-size']), rows = text.children.filter(el => el.tagName === 'tspan').map(el => el.textContent);
-      const width = text.attributes.class === 'picture-text' ? Math.max(...(rows.length ? rows : [text.textContent]).map(row => view.pictureTextWidth(row, size))) :
+      const width = text.attributes.class === 'picture-text' || text.attributes['data-matter-text'] ? Math.max(...(rows.length ? rows : [text.textContent]).map(row => view.pictureTextWidth(row, size))) :
         Number(text.attributes.textLength) || Math.max(...(rows.length ? rows : [text.textContent]).map(row => Array.from(row).length)) * size;
       const left = Number(text.attributes.x) - width * (anchor === 'end' ? 1 : anchor === 'middle' ? .5 : 0);
       assert.equal(Number(rects[index].attributes.x), left - 4);
@@ -3061,7 +3062,7 @@ for (const { id } of boards.list()) {
     const timeline = explain.buildTimeline(steps, board.scene, scene.trace(board.scene), scene.handles(board.scene), { readMs: steps.map(step => explain.readMs(step.lines.E)) });
     const seen = new Set([currentWords(ui)]), readoutStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
     const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-    const forceToken = { 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
+    const forceToken = { 'elec-ohm': 'el:ammeter', 'elec-circuit': 'label:current', 'elec-power': 'label:power', 'elec-magnet': 'label:field', 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
     const firstReadout = (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) : readoutStep >= 0 ? readoutStep : labelStep >= 0 ? labelStep : steps.length - 1;
     const limit = timeline.total + steps.length * 100;
     for (let time = 0; time <= limit && !ui.find(el => el.className === 'explain-controls').hidden; time += 100) {
@@ -4581,8 +4582,10 @@ test('既存25盤も盤内・below・読み出しを許可された区切りだ�
     const ui = openBio(id, width), current = ui.current(), result = scene.trace(current, { widthPx: width, compact: true });
     const data = boardView.labelData({ scene: current }, result, view.sizes(width));
     for (const label of data.labels) if (label.lines) check(label.text, label.lines);
-    for (const el of elements(ui, el => el.attributes['data-picture-below']))
-      check(el.textContent, el.children.filter(c => c.className === 'picture-phrase').map(c => c.textContent));
+    for (const el of elements(ui, el => el.attributes['data-picture-below'])) {
+      if (/^(elec|chem)-/.test(id)) assert.equal(el.children.map(c => c.textContent).join(''), el.textContent);
+      else check(el.textContent, el.children.filter(c => c.className === 'picture-phrase').map(c => c.textContent));
+    }
     const readout = ui.find(el => el.className === 'readout');
     for (const el of readout.children) {
       const chunks = el.children.filter(c => c.className === 'picture-phrase');
@@ -4804,7 +4807,7 @@ for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of chemIds) {
         assert.ok(Math.min(box.left, 600 - box.right, box.top, 420 - box.bottom) / unit >= 4 - 1e-8, context);
         for (const other of boxes.slice(i + 1)) assert.ok(Math.hypot(Math.max(0, box.left - other.right, other.left - box.right), Math.max(0, box.top - other.bottom, other.top - box.bottom)) / unit >= 4 - 1e-8, context);
         for (const l of segments) assert.equal(crossesLine(box, { x1: l.a.x, y1: l.a.y, x2: l.b.x, y2: l.b.y }, (l.width / 2 + 2) * unit), false, context + '/' + l.key);
-        assertCirclesClear(box, [...p.points.map(p => ({ ...p, r: p.radius })), ...view.forceHandles(scene.handles(current), result, size).map(h => ({ ...h, r: p.narrow ? size.knobRadius : size.hitRadius }))]);
+        assertCirclesClear(box, [...p.points.map(p => ({ ...p, r: p.radius })), ...view.forceHandles(scene.handles(current), result, size).map(h => ({ ...h, r: p.narrow || p.kind.startsWith('elec-') ? size.knobRadius : size.hitRadius }))]);
         for (const frame of [...p.rectangles, ...p.vessels]) {
           if (p.labels[key].inside?.includes(frame.key)) {
             assert.ok(box.left >= frame.x && box.right <= frame.x + frame.width && box.top >= frame.y && box.bottom <= frame.y + frame.height, context);
@@ -4820,7 +4823,7 @@ for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of chemIds) {
         for (const token of el.textContent.match(/\d+(?:\.\d+)? (?:cm³|g|℃|個|分)/g) || []) assert.ok(!chunks.length || chunks.some(c => c.includes(token)), token);
         if (el.attributes['data-matter-below']) {
           assert.notEqual(el.style.whiteSpace, 'nowrap');
-          for (const chunk of chunks) assert.ok(view.pictureTextWidth(chunk, 16) <= width - 8, chunk);
+          for (const chunk of el.children.filter(c => c.className === 'picture-unit')) assert.ok(view.pictureTextWidth(chunk.textContent, 16) <= width - 8, chunk.textContent);
         }
       }
       for (const el of elements(ui, el => el.attributes['data-atom-symbol'])) {
@@ -5002,6 +5005,458 @@ for (const id of chemIds) for (const teacher of scripts.TEACHERS) test(`化学�
       assert.deepEqual(snapshot(ui), snapshot(fresh.ui), step.index + '/' + time + '/' + width);
       fresh.renderer.destroy(); ui.mutations.length = 0;
     }
+  }
+  renderer.destroy();
+});
+
+function elecVariants(id) {
+  const b = boards.get(id), options = b.controls.reduce((all, c) => all.flatMap(o => c.choices.map(v => ({ ...o, [c.key]: v.value }))), [{}]);
+  return options.flatMap(options => Array.from({ length: ['elec-ohm', 'elec-power'].includes(id) ? 6 : 1 }, (_, i) => {
+    const s = boards.get(id).scene; s.options = options;
+    if (id === 'elec-ohm') { s.elements[0].volts = i + 1; s.elements[0].tried = [1, 2, 3, 4, 5, 6]; }
+    if (id === 'elec-power') s.elements[0].minutes = i;
+    return s;
+  }));
+}
+
+const elecIds = ['elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet'];
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of elecIds) test(`電流表示: ${id} ${width}px 全配置で文字16px・余白4px・衝突なし・全文保持`, () => {
+  const ui = screen('', width), b = boards.get(id), renderer = ui.api.boardView.create(ui.host, b), size = view.sizes(width), unit = size.unitPerPx;
+  const variants = elecVariants(id).flatMap(s => id !== 'elec-ohm' ? [s] : Array.from({ length: 63 }, (_, i) => i + 1).flatMap(mask => {
+    const tried = [1, 2, 3, 4, 5, 6].filter(n => mask & (1 << (n - 1)));
+    if (!tried.includes(s.elements[0].volts)) return [];
+    const next = structuredClone(s); next.elements[0].tried = tried; return [next];
+  }));
+  assert.equal(variants.length, { 'elec-ohm': 576, 'elec-power': 18, 'elec-circuit': 4, 'elec-magnet': 8 }[id]);
+  for (const current of variants) {
+    renderer.setScene(current);
+    const result = scene.trace(current, { widthPx: width }), p = result.matter;
+    const texts = elements(ui, el => el.attributes['data-matter-text']), boxes = texts.map(pictureBox), below = elements(ui, el => el.attributes['data-matter-below']);
+    for (const mark of result.marks.filter(mark => mark.tick)) {
+      const el = texts.find(el => el.attributes['data-matter-text'] === mark.key); assert.ok(el, id + '/' + width + '/' + mark.key);
+      const box = pictureBox(el), horizontal = !mark.key.startsWith('graph-y-');
+      const tickKey = mark.key.replace('graph-x-', 'graph-x-tick-').replace('graph-y-', 'graph-y-tick-').replace('control-label-', 'control-tick-');
+      const tick = p.lines.find(l => l.key === tickKey); assert.ok(tick, tickKey);
+      if (horizontal) {
+        assert.ok(Math.abs((box.left + box.right) / 2 - tick.to.x) < 1e-7, mark.key);
+        assert.ok((box.top - tick.to.y) / unit >= 0 && (box.top - tick.to.y) / unit <= 14 + 1e-7, mark.key);
+      } else {
+        assert.ok(Math.abs((box.top + box.bottom) / 2 - tick.from.y) < 1e-7, mark.key);
+        assert.ok((tick.from.x - box.right) / unit >= 0 && (tick.from.x - box.right) / unit <= 14 + 1e-7, mark.key);
+      }
+      if (mark.key.startsWith('graph-')) for (const other of texts.filter(el => el.attributes['data-matter-text'].startsWith('control-'))) {
+        const b = pictureBox(other); assert.ok(Math.hypot(Math.max(0, box.left - b.right, b.left - box.right), Math.max(0, box.top - b.bottom, b.top - box.bottom)) / unit >= 12 - 1e-8);
+      }
+    }
+    if (width < 420 && ['elec-ohm', 'elec-power'].includes(id)) {
+      const key = id === 'elec-ohm' ? 'circuit' : 'apparatus', row = below.find(el => el.attributes['data-matter-below'] === key);
+      assert.ok(row && row.textContent.startsWith(id === 'elec-ohm' ? '回路: ' : '装置: '));
+      assert.ok(!p.rectangles.length); assert.ok(!p.polylines.some(l => l.key === 'circuit' || l.key === 'beaker'));
+    }
+    assert.ok(below.every(el => !/^[＋＝×→・]$/.test(el.textContent)));
+      const segments = p.lines.map(l => ({ ...l, a: l.from, b: l.to })).concat(p.polylines.flatMap(l => l.points.slice(1).map((b, i) => ({ ...l, a: l.points[i], b }))));
+      for (const [i, box] of boxes.entries()) {
+        const key = texts[i].attributes['data-matter-text'], context = id + '/' + width + '/' + key;
+        assert.ok(Number(texts[i].attributes['font-size']) / unit >= 16 - 1e-8, context);
+        assert.ok(Math.min(box.left, 600 - box.right, box.top, 420 - box.bottom) / unit >= 4 - 1e-8, context);
+        for (const other of boxes.slice(i + 1)) assert.ok(Math.hypot(Math.max(0, box.left - other.right, other.left - box.right), Math.max(0, box.top - other.bottom, other.top - box.bottom)) / unit >= 4 - 1e-8, context);
+        for (const l of segments) assert.equal(crossesLine(box, { x1: l.a.x, y1: l.a.y, x2: l.b.x, y2: l.b.y }, (l.width / 2 + 2) * unit), false, context + '/' + l.key);
+        assertCirclesClear(box, [...p.points.map(p => ({ ...p, r: p.radius })), ...view.forceHandles(scene.handles(current), result, size).map(h => ({ ...h, r: p.narrow || p.kind.startsWith('elec-') ? size.knobRadius : size.hitRadius }))]);
+        for (const frame of [...p.rectangles, ...p.vessels]) {
+          if (p.labels[key].inside?.includes(frame.key)) {
+            assert.ok(box.left >= frame.x && box.right <= frame.x + frame.width && box.top >= frame.y && box.bottom <= frame.y + frame.height, context);
+          } else assert.equal(overlap(box, { left: frame.x - unit, right: frame.x + frame.width + unit, top: frame.y - unit, bottom: frame.y + frame.height + unit }), false, context + '/' + frame.key);
+        }
+      }
+      for (const mark of result.marks) {
+        const matches = texts.filter(el => el.attributes['data-matter-text'] === mark.key).concat(below.filter(el => el.attributes['data-matter-below'] === mark.key || ['graph-x', 'graph-y'].includes(mark.key) && el.attributes['data-matter-below'] === 'axes'));
+        assert.equal(matches.length, 1, mark.key); assert.ok(matches[0].textContent.includes(mark.text), mark.key);
+      }
+      for (const el of [...texts, ...below]) {
+        const chunks = el.children.filter(c => c.tagName === 'tspan' || c.tagName === 'span').map(c => c.textContent);
+        for (const token of el.textContent.match(/\d+(?:\.\d+)? (?:mA|A|V|Ω|W|J|秒|℃|分)/g) || []) assert.ok(!chunks.length || chunks.some(c => c.includes(token)), token);
+        if (el.attributes['data-matter-below']) {
+          assert.notEqual(el.style.whiteSpace, 'nowrap');
+          for (const chunk of el.children.filter(c => c.className === 'picture-unit')) assert.ok(view.pictureTextWidth(chunk.textContent, 16) <= width - 8, chunk.textContent);
+        }
+      }
+
+    ui.mutations.length = 0;
+  }
+  renderer.destroy();
+});
+for (const width of [279, 335, 419, 700]) for (const id of elecIds) test(`電流切替: ${id} ${width}px 同じ画面で全配置へ移っても新規画面と一致`, () => {
+  const ui = openBio(id, width);
+  for (const current of elecVariants(id)) {
+    Object.entries(current.options).forEach(([key, value]) => pressChem(ui, key, value));
+    const field = id === 'elec-ohm' ? 'volts' : 'minutes';
+    if (['elec-ohm', 'elec-power'].includes(id)) {
+      for (let i = 0; i < 15 && ui.current().elements[0][field] !== current.elements[0][field]; i++) {
+        ui.find(el => el.attributes['data-handle']).dispatch('keydown', { key: ui.current().elements[0][field] < current.elements[0][field] ? 'ArrowRight' : 'ArrowLeft' });
+      }
+      assert.equal(ui.current().elements[0][field], current.elements[0][field]);
+    }
+    const fresh = openBio(id, width, ui.current());
+    assert.deepEqual(chemSnapshot(ui), chemSnapshot(fresh));
+    assert.equal(ui.find(el => el.className === 'readout').textContent, boards.readout(id, scene.trace(ui.current()).measures, ui.current()).map(r => r.text).join(''));
+    ui.mutations.length = 0;
+  }
+});
+
+for (const width of [279, 335, 419]) for (const id of ['elec-ohm', 'elec-power']) test(`電流操作: ${id} ${width}px 全配置のキーとポインターの端・NaN・無効方向`, () => {
+  const ui = screen('', width), b = boards.get(id), renderer = ui.api.boardView.create(ui.host, b), svg = ui.find(el => el.tagName === 'svg');
+  for (const current of elecVariants(id)) {
+    const result = scene.trace(current, { widthPx: width });
+    const h = view.forceHandles(scene.handles(current), result, view.sizes(width))[0];
+    for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown']) {
+      renderer.setScene(current); ui.find(el => el.attributes['data-handle']).dispatch('keydown', { key });
+      assert.deepEqual(b.scene, scene.stepHandle(current, h.elementId, h.handle, key));
+    }
+    const rail = result.matter.control || result.matter.graph;
+    for (const p of [{ x: -1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: NaN, y: 0 }, { x: 0, y: NaN }, h,
+      ...Array.from({ length: 11 }, (_, i) => ({ x: rail.x + i / 10 * rail.width, y: h.y }))]) {
+      renderer.setScene(current);
+      ui.find(el => el.attributes['data-handle']).dispatch('pointerdown', { pointerId: 7, clientX: 20 + h.x * width / 600, clientY: 40 + h.y * width / 600 });
+      svg.dispatch('pointermove', { pointerId: 7, clientX: 20 + p.x * width / 600, clientY: 40 + p.y * width / 600 }); svg.dispatch('pointerup', { pointerId: 7 });
+      const source = result.matter.control || result.matter.graph;
+      const target = require('../js/config.js').elec.control;
+      const mapped = { x: target.x + (p.x - source.x) / source.width * target.width, y: p.y };
+      assert.deepEqual(b.scene, scene.moveElement(current, h.elementId, h.handle, mapped));
+    }
+    ui.mutations.length = 0;
+  }
+  renderer.destroy();
+});
+
+for (const id of ['elec-ohm', 'elec-power']) test(`電流幅変更: ${id} 全配置・往復・説明の時間割が元の幅でも新規表示と一致`, () => {
+  const ui = screen('', 700), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
+  for (const current of elecVariants(id)) {
+    renderer.setState(null); renderer.setScene(current);
+    for (const width of [279, 700, 335, 420, 419, 1100]) {
+      ui.resize(width);
+      const fresh = screen('', width), other = fresh.api.boardView.create(fresh.host, { ...boards.get(id), scene: current });
+      assert.deepEqual(chemSnapshot(ui), chemSnapshot(fresh)); other.destroy();
+      ui.mutations.length = 0;
+    }
+  }
+  const snapshot = () => visibleElements(ui, el => el.attributes['data-matter'] || el.attributes['data-matter-text'] || el.attributes['data-matter-below'])
+    .map(el => { const attrs = { ...el.attributes }; delete attrs.display; return { tag: el.tagName, text: el.textContent, attrs }; });
+  renderer.setScene(boards.get(id).scene);
+  for (const sourceWidth of [279, 700]) {
+    const result = scene.trace(board.scene, { widthPx: sourceWidth });
+    const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, result, scene.handles(board.scene));
+    for (const width of [279, 700, 335, 420, 419]) {
+      ui.resize(width);
+      for (const step of timeline.steps) for (const time of [0, step.duration / 2, step.duration])
+        renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time);
+      renderer.setState(explain.finalState(timeline), timeline.total); const final = snapshot();
+      renderer.setState(null); assert.deepEqual(snapshot(), final, sourceWidth + ' → ' + width);
+      ui.mutations.length = 0;
+    }
+  }
+  renderer.destroy();
+});
+
+for (const id of elecIds) for (const width of [279, 335, 419, 700]) for (const teacher of scripts.TEACHERS) {
+  test(`電流説明: ${id} ${width}px 先生${teacher.id} 幅なし時間割の全手16msで例外・NaNなし、最後は操作画面と一致`, () => {
+    const { ui, board, renderer } = animationBoard(id, width), result = scene.trace(board.scene);
+    const displayed = scene.trace(board.scene, { widthPx: width });
+    const steps = require('../content/scripts-elec2.js').BOARDS[id];
+    for (const step of steps) for (const token of step.draw) {
+      assert.ok(explain.resolve(token, board.scene, result, scene.handles(board.scene)).items.length, token);
+      assert.ok(explain.resolve(token, board.scene, displayed, scene.handles(board.scene)).items.length, width + '/' + token);
+    }
+    const timeline = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene), {
+      clipSeconds: require('../content/voice-elec2.js').CLIPS[id][teacher.id].map(c => c[1]),
+    });
+    for (const step of timeline.steps) for (let time = 0; time <= step.duration; time += 16) {
+      renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time);
+      const pen = ui.find(el => el.attributes.class === 'pen');
+      if (pen.hasAttribute('transform')) assert.ok(penTip(ui).every(Number.isFinite));
+      for (const change of ui.mutations) if (change.method === 'setAttribute') assert.doesNotMatch(change.element.attributes[change.key] || '', /NaN|Infinity|undefined/);
+      ui.mutations.length = 0;
+    }
+    for (const step of timeline.steps) {
+      renderer.setState(explain.stateAt(timeline, step.index, step.duration), step.start + step.duration);
+      for (const token of steps[step.index].draw) for (const item of explain.resolve(token, board.scene, displayed, scene.handles(board.scene)).items) {
+        const r = item.ref;
+        if (r.source === 'marks') {
+          const el = ui.find(el => el.attributes['data-matter-text'] === r.key || el.attributes['data-matter-below'] === r.key || ['graph-x', 'graph-y'].includes(r.key) && el.attributes['data-matter-below'] === 'axes');
+          assert.ok(el && visible(el) && !el.hidden, token + '/' + r.key); assert.notEqual(el.attributes.opacity, '0');
+        } else if (r.source === 'matter' && r.index !== undefined) {
+          const key = displayed.matter[r.key][r.index].key, el = ui.find(el => el.attributes['data-matter'] === key);
+          assert.ok(el && visible(el), token + '/' + key); assert.notEqual(el.attributes.opacity, '0');
+        }
+      }
+    }
+    const snapshot = () => visibleElements(ui, el => el.attributes['data-matter'] || el.attributes['data-matter-text'] || el.attributes['data-matter-below'] || el.attributes['data-atom-symbol']).map(el => {
+      const attrs = { ...el.attributes }; delete attrs.display; return { tag: el.tagName, text: el.textContent, attrs };
+    });
+    renderer.setState(explain.finalState(timeline), timeline.total); const final = snapshot();
+    renderer.setState(null); assert.deepEqual(snapshot(), final); renderer.destroy();
+  });
+}
+
+for (const id of elecIds) for (const teacher of scripts.TEACHERS) test(`電流説明の途中で幅変更: ${id} 先生${teacher.id} 広い幅とせまい幅を往復しても新規表示と一致`, () => {
+  const { ui, board, renderer } = animationBoard(id, 700);
+  const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, scene.trace(board.scene), scene.handles(board.scene), {
+    clipSeconds: require('../content/voice-elec2.js').CLIPS[id][teacher.id].map(c => c[1]),
+  });
+  const snapshot = target => ({ items: chemSnapshot(target),
+    rows: elements(target, el => el.attributes['data-matter-below']).map(el => ({ key: el.attributes['data-matter-below'], hidden: el.hidden })),
+    highlights: pointHighlights(target).map(el => ({ tag: el.tagName, attrs: { ...el.attributes }, opacity: el.style.opacity })),
+  });
+  for (const step of timeline.steps) for (const time of [0, step.drawDuration / 2, step.drawDuration]) {
+    const state = explain.stateAt(timeline, step.index, time), now = step.start + time;
+    renderer.setState(state, now);
+    for (const width of [279, 700, 335, 600, 419, 599, 1100]) {
+      ui.resize(width);
+      const fresh = animationBoard(id, width);
+      fresh.renderer.setState(state, now);
+      assert.deepEqual(snapshot(ui), snapshot(fresh.ui), step.index + '/' + time + '/' + width);
+      fresh.renderer.destroy(); ui.mutations.length = 0;
+    }
+  }
+  renderer.destroy();
+});
+test('電流操作: 抵抗切替は電圧保持・履歴1点、もどすと3V・10Ω・1点、電熱線切替は時間保持', () => {
+  const ui = openBio('elec-ohm', 279);
+  ui.find(el => el.attributes['data-handle']).dispatch('keydown', { key: 'ArrowRight' });
+  assert.deepEqual(ui.current().elements[0].tried, [3, 4]); pressChem(ui, 'resistor', '40');
+  assert.equal(ui.current().elements[0].volts, 4); assert.deepEqual(ui.current().elements[0].tried, [4]);
+  ui.button('はじめの配置にもどす').dispatch('click'); assert.deepEqual(ui.current(), boards.get('elec-ohm').scene);
+  const power = openBio('elec-power', 279); power.find(el => el.attributes['data-handle']).dispatch('keydown', { key: 'ArrowRight' });
+  pressChem(power, 'heater', '18'); assert.equal(power.current().elements[0].minutes, 4);
+});
+for (const id of elecIds) test(id + ': 電流説明の読み出し開始', () => {
+  const ui = openBio(id, 335);
+  assert.equal(ui.find(el => el.className === 'readout').textContent, boards.readout(id, scene.trace(ui.current()).measures, ui.current()).map(r => r.text).join(''));
+});
+
+test('電流説明: 盤の下の値は指定された手から現れる', () => {
+  for (const [id, token] of [['elec-ohm', 'el:ammeter'], ['elec-circuit', 'label:current'], ['elec-power', 'label:power'], ['elec-magnet', 'label:field']]) {
+    const ui = screen('?board=' + id, 279); startLesson(ui);
+    const steps = require('../content/scripts-elec2.js').BOARDS[id], at = steps.findIndex(s => s.draw.includes(token));
+    for (let i = 0; i < steps.length; i++) {
+      assert.equal(ui.find(el => el.className === 'readout').hidden, i < at, id + '/' + i);
+      if (i < steps.length - 1) { ui.button('次へ').dispatch('click'); ui.button('次へ').dispatch('click'); }
+    }
+  }
+});
+
+for (const width of [279, 335, 419, 420, 700, 1100]) test(`電流修正: 磁界 ${width}px 全8配置で丸の手前に向きのしるし、切替で残像なし`, () => {
+  const ui = screen('', width), board = boards.get('elec-magnet'), renderer = ui.api.boardView.create(ui.host, board);
+  for (const current of [...elecVariants(board.id), ...elecVariants(board.id).reverse()]) {
+    renderer.setScene(current);
+    const wire = ui.find(el => el.attributes['data-matter'] === 'wire');
+    const crosses = elements(ui, el => /^wire-cross-/.test(el.attributes['data-matter'] || ''));
+    const dots = elements(ui, el => el.attributes['data-matter'] === 'wire-dot');
+    assert.equal(crosses.length, current.options.current === 'in' ? 2 : 0);
+    assert.equal(dots.length, current.options.current === 'out' ? 1 : 0);
+    for (const mark of [...crosses, ...dots]) {
+      assert.equal(mark.parent, wire.parent);
+      assert.ok(mark.parent.children.indexOf(mark) > mark.parent.children.indexOf(wire));
+      assert.ok(visible(mark));
+      assert.equal(mark.attributes.stroke || mark.attributes.fill, wire.attributes.stroke);
+    }
+    const cx = Number(wire.attributes.cx), cy = Number(wire.attributes.cy), r = Number(wire.attributes.r);
+    for (const cross of crosses) {
+      assert.ok(Number(cross.attributes['stroke-width']) >= 2);
+      assert.ok(Math.abs((Number(cross.attributes.x1) + Number(cross.attributes.x2)) / 2 - cx) < 1e-8);
+      assert.ok(Math.abs((Number(cross.attributes.y1) + Number(cross.attributes.y2)) / 2 - cy) < 1e-8);
+      for (const n of [1, 2]) assert.ok(Math.hypot(Number(cross.attributes['x' + n]) - cx, Number(cross.attributes['y' + n]) - cy) + view.sizes(width).unitPerPx < r);
+    }
+    for (const dot of dots) {
+      assert.equal(Number(dot.attributes.cx), cx); assert.equal(Number(dot.attributes.cy), cy);
+      assert.ok(Number(dot.attributes.r) < r);
+    }
+    ui.mutations.length = 0;
+  }
+  renderer.destroy();
+});
+
+for (const width of [279, 700]) for (const teacher of scripts.TEACHERS) test(`電流修正: 磁界説明 ${width}px 先生${teacher.id} 丸としるしは同じ手で同時に出る`, () => {
+  const { ui, board, renderer } = animationBoard('elec-magnet', width);
+  for (const direction of ['in', 'out']) {
+    renderer.setState(null); renderer.setScene(scene.setOption(board.scene, 'current', direction));
+    const steps = boardScripts(board.id).BOARDS[board.id];
+    const timeline = explain.buildTimeline(steps, board.scene, scene.trace(board.scene), [], {
+      clipSeconds: require('../content/voice-elec2.js').CLIPS[board.id][teacher.id].map(c => c[1]),
+    });
+    const wireStep = steps.findIndex(step => step.draw.includes('el:wire'));
+    for (const step of timeline.steps) for (const time of [...Array.from({ length: Math.ceil(step.duration / 16) }, (_, i) => i * 16), step.duration]) {
+      renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time);
+      const wire = ui.find(el => el.attributes['data-matter'] === 'wire');
+      const marks = elements(ui, el => /^wire-(cross-[12]|dot)$/.test(el.attributes['data-matter'] || ''));
+      assert.equal(marks.length, direction === 'in' ? 2 : 1);
+      for (const mark of marks) assert.equal(visible(mark), visible(wire), step.index + '/' + time);
+      if (step.index < wireStep) assert.equal(visible(wire), false);
+      if (step.index >= wireStep && time === step.duration) assert.equal(visible(wire), true);
+      ui.mutations.length = 0;
+    }
+  }
+  renderer.destroy();
+});
+
+test('電流修正: オーム3抵抗・回路4配置の太い値はΩ専用spanを持ち、全文と文字コードを保つ', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../css/app.css'), 'utf8');
+  const rule = css.match(/\.unit-ohm\s*\{([^}]*)\}/)[1];
+  assert.match(rule, /font-family:\s*"Hiragino Sans", "Segoe UI", Meiryo, Arial, sans-serif;/);
+  assert.doesNotMatch(rule, /Yu Gothic UI|Klee|UD デジタル/);
+  assert.match(rule, /font-weight:\s*inherit;/);
+  assert.match(css, /\.board-svg text\s*\{[^}]*font-family:\s*var\(--hand\)/);
+  for (const id of ['elec-ohm', 'elec-circuit']) for (const width of [279, 335, 419, 420, 700, 1100]) {
+    const ui = openBio(id, width);
+    for (const options of bioVariants(id).map(s => s.options)) {
+      Object.entries(options).forEach(([key, value]) => pressChem(ui, key, value));
+      const current = ui.current(), readout = ui.find(el => el.className === 'readout');
+      const expected = boards.readout(id, scene.trace(current).measures, current).map(row => row.text);
+      assert.deepEqual(readout.children.map(row => row.textContent), expected);
+      const ohms = elements({ host: readout }, el => el.className === 'unit-ohm');
+      assert.equal(ohms.length, expected.join('').split('Ω').length - 1);
+      assert.ok(ohms.every(el => el.tagName === 'span' && el.textContent === '\u03a9' && el.parent.className === 'picture-phrase'));
+      for (const control of boards.get(id).controls) {
+        const group = ui.find(el => el.attributes['aria-label'] === control.label);
+        const buttons = group.children.filter(el => el.tagName === 'button');
+        assert.deepEqual(buttons.map(el => el.textContent), control.choices.map(choice =>
+          (options[control.key] === choice.value ? '✓ ' : '') + choice.label));
+        buttons.forEach((el, i) => {
+          assertOhmText(el, el.textContent);
+          assert.equal(el.attributes['aria-pressed'], String(options[control.key] === control.choices[i].value));
+          assert.equal(el.hasAttribute('aria-label'), false);
+        });
+      }
+      ui.mutations.length = 0;
+    }
+  }
+});
+
+function assertOhmText(parent, expected) {
+  assert.equal(parent.textContent, expected);
+  const spans = elements({ host: parent }, el => el.className === 'unit-ohm');
+  assert.equal(spans.length, expected.split('Ω').length - 1);
+  for (const span of spans) {
+    assert.equal(span.tagName, 'span'); assert.equal(span.textContent, '\u03a9');
+    assert.equal(span.children.length, 0); assert.equal(span.hasAttribute('aria-hidden'), false);
+  }
+}
+
+test('Ω書体: Ωのない全盤は専用spanを作らず、見出し・値・課題の全文を保つ', () => {
+  const others = boards.list().filter(board => !['elec-ohm', 'elec-circuit'].includes(board.id));
+  assert.ok(others.length >= 34);
+  for (const { id } of others) {
+    const ui = openBio(id), board = boards.get(id);
+    assert.equal(elements(ui, el => el.className === 'unit-ohm').length, 0, id);
+    assert.equal(ui.find(el => el.className === 'board-title').textContent, board.title);
+    assert.equal(ui.find(el => el.className === 'board-heading').textContent, board.heading);
+    assert.equal(ui.find(el => el.className === 'readout').textContent,
+      boards.readout(id, scene.trace(ui.current()).measures, ui.current()).map(row => row.text).join(''));
+    board.prompts.forEach(prompt => assert.ok(ui.find(el => el.textContent === prompt.text || el.textContent === prompt.text + ' できた！')));
+  }
+});
+
+test('Ω書体: 課題達成後も包みを保ち、説明の吹き出し・履歴も全文を保つ', () => {
+  const ui = openBio('elec-ohm'), board = boards.get('elec-ohm');
+  const handle = ui.find(el => el.attributes['data-handle']);
+  for (let i = 0; i < 3; i++) handle.dispatch('keydown', { key: 'ArrowRight' });
+  const rows = elements(ui, el => el.className.startsWith('try'));
+  board.prompts.forEach((prompt, i) => assertOhmText(rows[i].children[1], prompt.text + (i === 0 ? ' できた！' : '')));
+  assert.ok(rows[0].className.includes('done'));
+  for (const id of ['elec-ohm', 'elec-circuit']) {
+    const lesson = screen('?board=' + id); startLesson(lesson);
+    const steps = boardScripts(id).BOARDS[id];
+    for (let i = 0; i < steps.length; i++) {
+      const sentence = lesson.find(el => el.className === 'sentence');
+      assert.ok(Object.values(steps[i].lines).includes(sentence.textContent));
+      assertOhmText(sentence, sentence.textContent);
+      const current = lesson.find(el => el.className === 'current');
+      assertOhmText(current, sentence.textContent);
+      if (i < steps.length - 1) { lesson.button('次へ').dispatch('click'); lesson.button('次へ').dispatch('click'); }
+    }
+  }
+});
+
+test('Ω書体: 名前・見出し・切替・値・課題のHTML特殊文字を文字のまま表示し、Ωだけ専用spanにする', () => {
+  const text = '<img src="x"> & \'Ω\' <b>Ω</b> &Omega;', board = boards.get('elec-ohm');
+  board.title = text; board.heading = text; board.prompts[0].text = text;
+  board.controls[0].label = text; board.controls[0].choices[0].label = text;
+  const data = { ...boards, get: id => id === board.id ? board : boards.get(id),
+    list: () => boards.list().map(item => item.id === board.id ? { ...item, title: text } : item),
+    readout: () => [{ text }] };
+  for (const search of ['', '?board=elec-ohm']) {
+    const ui = screen(search, 335, { boards: data });
+    const create = ui.doc.createElement;
+    ui.doc.createElement = tag => {
+      const el = create(tag);
+      Object.defineProperty(el, 'innerHTML', { set() { assert.fail('文字をHTMLとして挿入しない'); } });
+      return el;
+    };
+    ui.api.app.start(ui.host);
+    if (!search) { assertOhmText(ui.find(el => el.className === 'name' && el.textContent === text), text); continue; }
+    ui.button('説明をとばして、すぐ動かす').dispatch('click');
+    for (const name of ['board-title', 'board-heading', 'seg-name', 'readout']) assertOhmText(ui.find(el => el.className === name), text);
+    const choice = ui.find(el => el.tagName === 'button' && el.textContent === '✓ ' + text);
+    assertOhmText(choice, '✓ ' + text);
+    assertOhmText(ui.find(el => el.className === 'try').children[1], text);
+    assert.equal(choice.parent.attributes['aria-label'], text);
+    board.controls[0].label = text + ' 更新';
+    choice.dispatch('click');
+    assertOhmText(ui.find(el => el.className === 'seg-name'), text + ' 更新');
+    assert.equal(choice.parent.attributes['aria-label'], text + ' 更新');
+    assert.equal(elements(ui, el => el.tagName === 'img' && el.attributes.src === 'x' || el.tagName === 'b' && el.textContent === 'Ω').length, 0);
+    for (const change of ui.mutations.filter(change => change.method === 'textContent' && change.element.textContent.includes('<')))
+      assert.notEqual(change.element.className, 'unit-ohm');
+  }
+});
+
+for (const width of [279, 335, 419]) for (const id of [...elecIds, ...chemIds]) test(`電流修正: below ${id} ${width}px 全配置で数と単位だけ折り返し禁止`, () => {
+  const css = fs.readFileSync(path.join(__dirname, '../css/app.css'), 'utf8');
+  assert.match(css, /\.picture-below \.picture-wrap\s*\{[^}]*white-space:\s*normal;[^}]*overflow-wrap:\s*anywhere;/);
+  assert.match(css, /\.picture-below \.picture-unit\s*\{[^}]*white-space:\s*pre;/);
+  const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
+  const units = /^[−+\-]?\d+(?:\.\d+)?\s*(?:cm³|mA|A|V|Ω|W|J|g|℃|%|秒|分|個)$/u;
+  for (const current of id.startsWith('elec-') ? elecVariants(id) : chemVariants(id)) {
+    renderer.setScene(current);
+    for (const row of elements(ui, el => el.attributes['data-matter-below'])) {
+      assert.ok(!['nowrap', 'pre'].includes(row.style.whiteSpace));
+      const chunks = row.children.filter(el => el.tagName === 'span' && el.className !== 'picture-below-highlight');
+      assert.equal(chunks.map(el => el.textContent).join(''), row.textContent);
+      for (const chunk of chunks) {
+        assert.ok(['picture-unit', 'picture-wrap'].includes(chunk.className));
+        assert.equal(chunk.className === 'picture-unit', units.test(chunk.textContent));
+        // 通常の文は1文字ずつでも折り返せる。分けない数と単位も盤の幅未満。
+        const longest = chunk.className === 'picture-unit' ? chunk.textContent : Array.from(chunk.textContent).sort((a, b) => view.pictureTextWidth(b, 16) - view.pictureTextWidth(a, 16))[0] || '';
+        assert.ok(view.pictureTextWidth(longest, 16) < width - 8, chunk.textContent);
+      }
+      for (const token of row.textContent.match(/\d+(?:\.\d+)?\s*(?:cm³|mA|A|V|Ω|W|J|g|℃|%|秒|分|個)/gu) || [])
+        assert.ok(chunks.some(chunk => chunk.className === 'picture-unit' && chunk.textContent.includes(token)), token);
+    }
+    ui.mutations.length = 0;
+  }
+  renderer.destroy();
+});
+
+for (const width of [420, 700, 1100]) test(`電流修正: 回路 ${width}px 全4配置でbelowなし・枝ごとの文字間隔`, () => {
+  const ui = screen('', width), board = boards.get('elec-circuit'), renderer = ui.api.boardView.create(ui.host, board);
+  const distance = (a, b) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom));
+  for (const current of elecVariants(board.id)) {
+    renderer.setScene(current);
+    assert.equal(elements(ui, el => el.attributes['data-matter-below']).length, 0);
+    const texts = elements(ui, el => el.attributes['data-matter-text']);
+    for (const key of ['current', 'sum', 'total']) assert.ok(texts.some(el => el.attributes['data-matter-text'] === key));
+    if (current.options.connection === 'parallel') {
+      const group = name => ['resistor-', 'voltage-', 'current-'].map(key => pictureBox(texts.find(el => el.attributes['data-matter-text'] === key + name)));
+      const a = group('A'), b = group('B');
+      const between = Math.min(...a.flatMap(box => b.map(other => distance(box, other))));
+      const within = Math.max(...[a, b].flatMap(boxes => boxes.flatMap((box, i) => boxes.slice(i + 1).map(other => distance(box, other)))));
+      assert.ok(between >= within * 2 - 1e-8, JSON.stringify({ width, between, within }));
+      const result = scene.trace(current, { widthPx: width });
+      for (const name of ['A', 'B']) {
+        const [title, voltage, amps] = group(name), r = result.matter.rectangles.find(r => r.key === 'resistor-' + name);
+        assert.ok(title.bottom < r.y && voltage.top > r.y + r.height && amps.top > r.y + r.height);
+      }
+    }
+    ui.mutations.length = 0;
   }
   renderer.destroy();
 });

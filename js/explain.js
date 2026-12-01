@@ -23,6 +23,9 @@
 
   function parseDraw(token) {
     if (typeof token !== 'string') return null;
+    if (['el:circuit', 'el:voltmeter', 'el:ammeter', 'el:magnet', 'el:wire', 'label:current', 'label:voltage', 'label:sum', 'label:power', 'label:heat', 'label:heat-formula', 'label:field'].includes(token)) {
+      const [kind, arg] = token.split(':'); return { kind, arg };
+    }
     if (['equation', 'models', 'table', 'model'].includes(token)) return { kind: token, arg: null };
     if (['el:metal', 'el:oxygen', 'el:oxide', 'el:apparatus', 'el:electrodes', 'el:thermometer', 'label:masses', 'label:ratio', 'label:kind',
       'gas:hydrogen', 'gas:oxygen', 'point:gases', 'point:kind', 'point:mismatch', 'point:coefficients'].includes(token)) {
@@ -304,7 +307,8 @@
         for (const item of resolved.items) {
           if (item.type === 'text') item.key = item.ref.field !== 'valueDeg' && terms.has(itemText(item, traceResult, handles));
           const previous = groups[groups.length - 1];
-          if (previous && previous[0].type === item.type && previous[0].ref.field === item.ref.field &&
+          // 導線の断面と向きのしるしは、同じタイミングで出す。
+          if (previous && (previous[0].type === item.type || token === 'el:wire' && previous[0].type !== 'text' && item.type !== 'text') && previous[0].ref.field === item.ref.field &&
               !(item.ref.source === 'sound' && item.ref.key === 'waves')) previous.push(item);
           else groups.push([item]);
         }

@@ -99,6 +99,13 @@
         timer: Object.freeze({ x: 380, y: 90, width: 180 }),
       }),
     }),
+    elec: Object.freeze({
+      volts: Object.freeze({ min: 1, max: 6 }), minutes: Object.freeze({ min: 0, max: 5 }),
+      resistors: Object.freeze({ '10': 10, '20': 20, '40': 40 }), supply: 6, initialTempTenths: 200,
+      circuit: Object.freeze({ small: 10, large: 20 }),
+      heaters: Object.freeze({ '6': { watts: 6, riseTenths: 8 }, '9': { watts: 9, riseTenths: 12 }, '18': { watts: 18, riseTenths: 24 } }),
+      control: Object.freeze({ x: 50, y: 365, width: 200 }), forceLength: 70,
+    }),
     earth: Object.freeze({
       pSpeed: 6, sSpeed: 3,
       distance: Object.freeze({ min: 30, max: 240, step: 30 }),
