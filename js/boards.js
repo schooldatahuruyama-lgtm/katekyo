@@ -8,6 +8,7 @@
   const matter = typeof module === 'object' && module.exports ? require('./matter.js') : root.Hikari.matter;
   const S = config.sound;
   const elec = typeof module === 'object' && module.exports ? require('./elec.js') : root.Hikari.elec;
+  const ion = typeof module === 'object' && module.exports ? require('./ion.js') : root.Hikari.ion;
   const weather = typeof module === 'object' && module.exports ? require('./weather.js') : root.Hikari.weather;
   const chem = typeof module === 'object' && module.exports ? require('./chem.js') : root.Hikari.chem;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
@@ -23,6 +24,7 @@
     { id: 'elec2', title: '中 2 電流とその利用', teacher: 'E', boards: ['elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet'] },
     { id: 'weather2', title: '中 2 気象とそのはたらき', teacher: 'E', boards: ['weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front'] },
     { id: 'bio2', title: '中 2 生物の体のつくりとはたらき', teacher: 'E', boards: ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex'] },
+    { id: 'ion3', title: '中 3 化学変化とイオン', teacher: 'E', boards: ['ion-atom', 'ion-electrolysis', 'ion-neutral', 'ion-battery'] },
     { id: 'life3', title: '中 3 生命の連続性', teacher: 'E', boards: ['life-division', 'life-reproduction', 'life-heredity', 'life-generations'] },
     { id: 'eco3', title: '中 3 自然と人間', teacher: 'E', boards: ['eco-pyramid', 'eco-carbon'] },
   ];
@@ -567,6 +569,81 @@
     return [choice('reaction', '反応', [['exo', '鉄粉と活性炭と食塩水（発熱）'], ['endo', '塩化アンモニウムと水酸化バリウム（吸熱）']])];
   }
 
+  data.push(
+    { id: 'ion-atom',
+      title: '原子とイオン',
+      question: '原子は、どうやってイオンになる？',
+      heading: '陽子の数と電子の数をくらべよう',
+      intro: '原子は、＋の電気をもつ陽子と、−の電気をもつ電子でできています。電子を失ったり受けとったりすると、イオンになります。',
+      scene: { id: 'ion-atom-basic', kind: 'ion-atom', elements: [ { id: 'atom', type: 'atom' } ], options: { atom: 'na', electrons: 'lose1' } },
+      controls:
+       [ { key: 'atom',
+           label: '原子',
+           choices:
+            [ { value: 'na', label: 'ナトリウム' }, { value: 'cl', label: '塩素' }, { value: 'mg', label: 'マグネシウム' }, { value: 'cu', label: '銅' } ] },
+         { key: 'electrons',
+           label: '電子',
+           choices:
+            [ { value: 'lose2', label: '2 個失う' }, { value: 'lose1', label: '1 個失う' }, { value: 'keep', label: 'そのまま' }, { value: 'gain1', label: '1 個受けとる' } ] } ],
+      prompts:
+       [ { id: 'ion-atom-1',
+           text: '塩素にして電子を 1 個受けとらせ、陽子 17 個・電子 18 個の塩化物イオン Cl⁻ をつくろう。',
+           when: { all: [ { measure: 'atom', op: 'is', value: 'cl' }, { measure: 'electrons', op: 'is', value: 'gain1' } ] } },
+         { id: 'ion-atom-2',
+           text: 'マグネシウムにして電子を 2 個失わせ、陽子 12 個・電子 10 個のマグネシウムイオン Mg²⁺ をつくろう。',
+           when: { all: [ { measure: 'atom', op: 'is', value: 'mg' }, { measure: 'electrons', op: 'is', value: 'lose2' } ] } },
+         { id: 'ion-atom-3',
+           text: '銅にして電子を 2 個失わせ、陽子 29 個・電子 27 個の銅イオン Cu²⁺ をつくろう。',
+           when: { all: [ { measure: 'atom', op: 'is', value: 'cu' }, { measure: 'electrons', op: 'is', value: 'lose2' } ] } } ] },
+    { id: 'ion-electrolysis',
+      title: '電離と電気分解',
+      question: '塩化銅水溶液に電流を流すと、何が起こる？',
+      heading: '塩化銅水溶液に電流を流してみよう',
+      intro: '塩化銅は、水の中で銅イオンと塩化物イオンに分かれています。電流を流す時間を変えて、電極で起こることを見ましょう。',
+      scene:
+       { id: 'ion-electrolysis-basic',
+         kind: 'ion-electrolysis',
+         elements: [ { id: 'timer', type: 'timer', minutes: 3 } ],
+         options: { source: 'left-cathode' } },
+      controls:
+       [ { key: 'source', label: '電源の向き', choices: [ { value: 'left-cathode', label: '左が陰極' }, { value: 'right-cathode', label: '右が陰極' } ] } ],
+      prompts:
+       [ { id: 'ion-electrolysis-1', text: '時間を 5 分にして、陰極に付く銅原子を 5 個にしてみよう。', when: { all: [ { measure: 'minutes', op: 'is', value: 5 } ] } },
+         { id: 'ion-electrolysis-2',
+           text: '時間を 2 分にして、水溶液に残るイオンを Cu²⁺ 3 個・Cl⁻ 6 個にしてみよう。',
+           when: { all: [ { measure: 'minutes', op: 'is', value: 2 } ] } },
+         { id: 'ion-electrolysis-3',
+           text: '電源の向きを入れかえて、時間を 3 分にし、銅原子 3 個が右の電極に付くのをたしかめよう。',
+           when: { all: [ { measure: 'source', op: 'is', value: 'right-cathode' }, { measure: 'minutes', op: 'is', value: 3 } ] } } ] },
+    { id: 'ion-neutral',
+      title: '酸・アルカリと中和',
+      question: '酸にアルカリを加えると、何が起こる？',
+      heading: '塩酸に水酸化ナトリウム水溶液を加えよう',
+      intro: 'うすい塩酸に、うすい水酸化ナトリウム水溶液を少しずつ加えます。イオンの数と、BTB 溶液の色の変化を見ましょう。',
+      scene: { id: 'ion-neutral-basic', kind: 'ion-neutral', elements: [ { id: 'dropper', type: 'dropper', added: 2 } ], options: { graph: 'h-oh' } },
+      controls: [ { key: 'graph', label: 'グラフ', choices: [ { value: 'h-oh', label: 'H⁺ と OH⁻' }, { value: 'all', label: 'すべてのイオン' } ] } ],
+      prompts:
+       [ { id: 'ion-neutral-1', text: 'OH⁻ を 4 個ぶん加えて、H⁺ も OH⁻ も 0 個の中性（緑色）にしてみよう。', when: { all: [ { measure: 'added', op: 'is', value: 4 } ] } },
+         { id: 'ion-neutral-2', text: 'OH⁻ を 6 個ぶん加えて、OH⁻ が 2 個残るアルカリ性（青色）にしてみよう。', when: { all: [ { measure: 'added', op: 'is', value: 6 } ] } },
+         { id: 'ion-neutral-3', text: '加えた量を 0 にもどして、H⁺ が 4 個ある酸性（黄色）をたしかめよう。', when: { all: [ { measure: 'added', op: 'is', value: 0 } ] } } ] },
+    { id: 'ion-battery',
+      title: '電池のしくみ',
+      question: '電池の中で、電子はどう動く？',
+      heading: '電子の動く向きをしらべよう',
+      intro: '2 種類の金属板を、それぞれの水溶液に入れて導線でつなぐと、電池になります。電子がどちらへ動くかを見ましょう。',
+      scene: { id: 'ion-battery-basic', kind: 'ion-battery', elements: [ { id: 'timer', type: 'timer', minutes: 2 } ], options: { metals: 'zn-cu' } },
+      controls:
+       [ { key: 'metals',
+           label: '金属の組',
+           choices: [ { value: 'zn-cu', label: '亜鉛と銅' }, { value: 'mg-cu', label: 'マグネシウムと銅' }, { value: 'cu-cu', label: '銅と銅' } ] } ],
+      prompts:
+       [ { id: 'ion-battery-1',
+           text: '時間を 4 分にして、動いた電子を 8 個（銅板に付いた銅原子 4 個）にしてみよう。',
+           when: { all: [ { measure: 'minutes', op: 'is', value: 4 }, { measure: 'flows', op: 'is', value: true } ] } },
+         { id: 'ion-battery-2', text: '『マグネシウムと銅』に替えて、−極がマグネシウム板になるのをたしかめよう。', when: { all: [ { measure: 'metals', op: 'is', value: 'mg-cu' } ] } },
+         { id: 'ion-battery-3', text: '『銅と銅』に替えて、動いた電子が 0 個（電流が流れない）のをたしかめよう。', when: { all: [ { measure: 'metals', op: 'is', value: 'cu-cu' } ] } } ] }
+  );
+
   const order = UNITS.flatMap(unit => unit.boards);
   data.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 
@@ -608,7 +685,7 @@
     const original = data.find(board => board.id === id);
     if (!original) return null;
     const board = JSON.parse(JSON.stringify(original));
-    if (id.startsWith('elec-') || id.startsWith('weather-')) {
+    if (id.startsWith('ion-') || id.startsWith('elec-') || id.startsWith('weather-')) {
       const choices = board.controls;
       Object.defineProperty(board, 'controls', { enumerable: true, configurable: true,
         get() { return scene.validateScene(board.scene).length || board.scene.kind !== id ? [] : choices; } });
@@ -685,6 +762,24 @@
       if (!Number.isFinite(value) || !Number.isFinite(base) || base <= 0) return null;
       const result = value / base;
       return Number.isFinite(result) ? result : null;
+    }
+    if (id.startsWith('ion-')) {
+      const m = measures, expected = id === 'ion-atom' ? ion.atom(m.atom, m.electrons) : id === 'ion-electrolysis' ?
+        ion.electrolysis(m.minutes, m.source) : id === 'ion-neutral' ? ion.neutral(m.added, m.graph) : ion.battery(m.minutes, m.metals);
+      if (!expected || Object.keys(expected).some(key => expected[key] !== m[key])) return [];
+      if (id === 'ion-atom') {
+        text('陽子 ' + m.protons + ' 個'); text('電子 ' + m.electronCount + ' 個');
+        text(m.usual ? m.name + ' ' + m.formula + '（' + ({ atom: '電気をおびていない', cation: '陽イオン', anion: '陰イオン' })[m.kind] + '）' : 'ふつうはできないイオン');
+      } else if (id === 'ion-electrolysis') {
+        text('陰極に付いた銅原子 ' + m.copperAtoms + ' 個'); text('陽極から出た塩素分子 ' + m.chlorineMolecules + ' 個');
+        text('残りのイオン Cu²⁺ ' + m.cuIons + ' 個・Cl⁻ ' + m.clIons + ' 個');
+      } else if (id === 'ion-neutral') {
+        text('加えた量 OH⁻ ' + m.added + ' 個ぶん'); text('残り H⁺ ' + m.h + ' 個・OH⁻ ' + m.oh + ' 個');
+        text(({ acid: '酸性', neutral: '中性', alkaline: 'アルカリ性' })[m.nature] + '（BTB 溶液は' + m.btb + '）');
+      } else {
+        text(m.flows ? '−極 ' + m.negative : '−極・＋極 なし'); text(m.flows ? '＋極 銅板' : '電流は流れない'); text('動いた電子 ' + m.movedElectrons + ' 個');
+      }
+      return lines;
     }
     if (id.startsWith('weather-')) {
       const m = measures, expected = id === 'weather-pressure' ? weather.pressure(m.newtons, m.area) : id === 'weather-humidity' ?

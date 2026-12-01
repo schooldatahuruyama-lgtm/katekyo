@@ -23,6 +23,11 @@
 
   function parseDraw(token) {
     if (typeof token !== 'string') return null;
+    if (['el:nucleus', 'el:electrons', 'label:lost', 'label:counts', 'label:ion', 'el:ions', 'label:ions', 'el:copper', 'el:chlorine',
+      'el:acid-ions', 'el:added', 'point:added', 'el:water', 'label:remain', 'label:btb', 'el:cell', 'el:motor', 'el:zinc-ion',
+      'label:electron', 'el:copper-atom', 'label:poles', 'label:count'].includes(token)) {
+      const [kind, arg] = token.split(':'); return { kind, arg };
+    }
     if (['el:sponge', 'el:dent', 'el:mountain', 'el:parcel', 'el:cloud', 'el:ground', 'el:air', 'el:rain',
       'label:area', 'label:pressure', 'label:room', 'label:humidity', 'label:dew', 'label:temp', 'label:rate', 'label:base', 'label:front', 'label:station',
       'point:pressure', 'point:dew', 'point:parcel', 'point:station'].includes(token)) {

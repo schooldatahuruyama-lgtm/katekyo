@@ -226,7 +226,7 @@
         Array.from(b.label.text).length - Array.from(a.label.text).length || a.index - b.index :
         (a.label?.priority ?? 3) - (b.label?.priority ?? 3) || a.index - b.index);
     function withinBoard(box) {
-      return box.left >= 0 && box.right <= config.width && box.top >= 0 && box.bottom <= config.height;
+      return box.left >= 0 && box.right <= config.width && box.top >= 0 && box.bottom <= (size.boardHeight || config.height);
     }
     function fits(box, label) {
       const b = label?.bounds;
@@ -350,7 +350,7 @@
       if (label.searchBoard) {
         const extra = [];
         const box = labelBox(label), width = box.right - box.left;
-        const b = label.matter && label.bounds || { x: 0, y: 0, width: config.width, height: config.height };
+        const b = label.matter && label.bounds || { x: 0, y: 0, width: config.width, height: size.boardHeight || config.height };
         const height = label.matter ? box.bottom - box.top : label.fontSize * 1.2;
         for (let y = b.y + label.fontSize; y <= b.y + b.height - height + label.fontSize; y += 8) {
           for (let x = b.x; x <= b.x + b.width - width; x += 8) extra.push({ x, y, anchor: 'start' });

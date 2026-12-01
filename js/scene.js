@@ -15,6 +15,9 @@
   const elec = typeof module === 'object' && module.exports ? require('./elec.js') : root.Hikari.elec;
   const E = config.elec;
   const weather = typeof module === 'object' && module.exports ? require('./weather.js') : root.Hikari.weather;
+  const ion = typeof module === 'object' && module.exports ? require('./ion.js') : root.Hikari.ion;
+  const ION = config.ion;
+  const ionKind = kind => ['ion-atom', 'ion-electrolysis', 'ion-neutral', 'ion-battery'].includes(kind);
   const WEATHER = config.weather;
   const weatherKind = kind => ['weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front'].includes(kind);
   const elecKind = kind => ['elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet'].includes(kind);
@@ -24,7 +27,7 @@
   const F = config.force;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const KINDS = Object.freeze(['straight', 'reflect', 'mirror-image', 'refract', 'lens', 'lens-image',
-    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat', 'elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet', 'weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
+    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat', 'elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet', 'weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'ion-atom', 'ion-electrolysis', 'ion-neutral', 'ion-battery', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
   const W = config.width, H = config.height, M = config.motion.margin, GAP = config.motion.gap;
   const EPS = config.criticalEpsilon;
   const DEG = 180 / Math.PI;
@@ -76,6 +79,7 @@
     if (Object.keys(scene).some(key => !['id', 'kind', 'elements', 'options'].includes(key))) errors.push('シーンに知らない項目があります');
     if (!short(scene.id)) errors.push('シーンの id を短い文字列にしてください');
     if (!KINDS.includes(scene.kind)) errors.push('kind を盤の種類から選んでください');
+    if (ionKind(scene.kind)) return errors.concat(validateIon(scene));
     if (weatherKind(scene.kind)) return errors.concat(validateWeather(scene));
     if (elecKind(scene.kind)) return errors.concat(validateElec(scene));
     if (chemKind(scene.kind)) return errors.concat(validateChem(scene));
@@ -225,6 +229,32 @@
   function weatherValue(scene, value) {
     const next = copy(scene); next.elements[0][weatherSpec(scene.kind)[1]] = value; return next;
   }
+  function ionSpec(kind) {
+    return { 'ion-atom': ['atom', null, ['atom', 'electrons'], 0],
+      'ion-electrolysis': ['timer', 'minutes', ['source'], ION.electrolysisMax],
+      'ion-neutral': ['dropper', 'added', ['graph'], ION.addedMax],
+      'ion-battery': ['timer', 'minutes', ['metals'], ION.batteryMax] }[kind];
+  }
+  function ionMeasures(scene) {
+    const o = scene.options, e = scene.elements[0];
+    return scene.kind === 'ion-atom' ? ion.atom(o.atom, o.electrons) : scene.kind === 'ion-electrolysis' ?
+      ion.electrolysis(e.minutes, o.source) : scene.kind === 'ion-neutral' ? ion.neutral(e.added, o.graph) : ion.battery(e.minutes, o.metals);
+  }
+  function validateIon(scene) {
+    const errors = [], [type, field, options] = ionSpec(scene.kind);
+    if (!record(scene.options) || Object.keys(scene.options).length !== options.length || options.some(k => !Object.hasOwn(scene.options, k))) errors.push('必要な切り替えの項目を入れてください');
+    if (!Array.isArray(scene.elements) || scene.elements.length !== 1 || !record(scene.elements[0])) errors.push('必要な部品を一つだけ入れてください（id は重複できません）');
+    else {
+      const e = scene.elements[0], keys = ['id', 'type', ...(field ? [field] : [])];
+      if (!short(e.id) || e.type !== type || Object.keys(e).length !== keys.length || keys.some(k => !Object.hasOwn(e, k))) errors.push('部品の種類・id・項目を確かめてください');
+    }
+    if (!errors.length && !ionMeasures(scene)) errors.push('数値は範囲内の整数、切り替えは決められた文字列にしてください');
+    return errors;
+  }
+  function ionValue(scene, value) {
+    const next = copy(scene); next.elements[0][ionSpec(scene.kind)[1]] = value; return next;
+  }
+
   function elecMeasures(scene) {
     const o = scene.options, e = scene.elements[0];
     return scene.kind === 'elec-ohm' ? elec.ohm(o.resistor, e.volts, e.tried) : scene.kind === 'elec-circuit' ?
@@ -1064,6 +1094,198 @@
     }
   }
 
+  // 文字を16pxで読めるよう、イオンの盤は狭い画面でも高さを確保する。
+  function traceIon(scene, result, layout = {}) {
+    const m = result.measures = ionMeasures(scene), kind = scene.kind;
+    const p = result.matter = { kind, rectangles: [], vessels: [], lines: [], polylines: [], points: [], labels: {}, anchors: {} };
+    const w = Math.min(600, layout.widthPx > 0 ? layout.widthPx : 600), u = 600 / w;
+    // 狭い幅は盤下へ移した文の領域を残さず、図・目もりの下までにする。
+    const h = w < 420 ? { 'ion-atom': 300, 'ion-electrolysis': 440, 'ion-neutral': 358, 'ion-battery': 520 }[kind] : kind === 'ion-electrolysis' ? 440 : 420;
+    p.boardHeight = h * u;
+    const narrow = p.narrow = w < 420, pos = (x, y) => ({ x: x * u, y: y * u });
+    const text = (key, group, x, top, value, anchor = 'start', color = 'text') => {
+      const item = { key, group, ...pos(x, top + 16), text: value, width: 600, color, attached: true, anchor };
+      p.labels[key] = item; result.marks.push(item); return item;
+    };
+    const note = (key, group, x, y, value, anchor = 'start', color = 'text') =>
+      Object.assign(text(key, group, x, y, value, anchor, color), narrow ? { below: true } : {});
+    const line = (key, group, x1, y1, x2, y2, color = 'normal', dashed = false, width = 2) => {
+      const item = { key, group, from: pos(x1, y1), to: pos(x2, y2), color, dashed, width }; p.lines.push(item); return item;
+    };
+    const poly = (key, group, points, color = 'normal', dash = null) => {
+      const item = { key, group, points: points.map(([x, y]) => pos(x, y)), color, width: 2, dash }; p.polylines.push(item); return item;
+    };
+    const rect = (key, group, x, y, width, height, fill = 'paper', opacity = 1) => {
+      const item = { key, group, ...pos(x, y), width: width * u, height: height * u, fill, opacity }; p.rectangles.push(item); return item;
+    };
+    const circle = (key, group, x, y, radius, color = 'white', symbol = '') => {
+      const item = { key, group, ...pos(x, y), radius: radius * u, color, symbol, outline: true }; p.points.push(item); return item;
+    };
+    const arrow = (key, group, x1, y1, x2, y2, color = 'bluePen') => {
+      line(key, group, x1, y1, x2, y2, color, false, 3);
+      const length = Math.hypot(x2 - x1, y2 - y1), dx = (x2 - x1) / length, dy = (y2 - y1) / length;
+      poly(key + '-head', group, [[x2 - 7 * dx + 4 * dy, y2 - 7 * dy - 4 * dx], [x2, y2], [x2 - 7 * dx - 4 * dy, y2 - 7 * dy + 4 * dx]], color);
+    };
+    const vessel = (key, group, x, y, width, height, fill = 'bluePen', opacity = .14) => {
+      p.vessels.push({ key, ...pos(x, y), width: width * u, height: height * u });
+      rect(key + '-water', group, x + 2, y + 12, width - 4, height - 14, fill, opacity);
+      poly(key, group, [[x, y], [x, y + height], [x + width, y + height], [x + width, y]], 'text');
+    };
+    const slider = (y, group = 'handles') => {
+      const max = ionSpec(kind)[3], field = ionSpec(kind)[1], value = m[field], left = 35, right = w - 35;
+      p.control = { ...pos(left, y), width: (right - left) * u }; p.handle = pos(left + value / max * (right - left), y);
+      line('control', group, left, y, right, y);
+      const title = kind === 'ion-neutral' ? '加えた水酸化ナトリウム水溶液' : '時間 ' + value + ' 分（0〜' + max + ' 分）';
+      const label = text('control-title', group, w / 2, y - 42, title, 'middle');
+      if (narrow && kind === 'ion-neutral') { label.lines = ['加えた水酸化ナトリウム', '水溶液']; label.y = 21 * u; }
+      const ticks = kind === 'ion-neutral' ? [0, 4, 8] : Array.from({ length: max + 1 }, (_, i) => i);
+      for (const n of ticks) {
+        const x = left + n / max * (right - left);
+        line('control-' + n + '-tick', group, x, y + 15, x, y + 19);
+        text('control-' + n, group, x, y + 23, String(n), 'middle').tick = true;
+      }
+    };
+    if (kind === 'ion-atom') {
+      const cx = narrow ? w / 2 : w * .25, cy = narrow ? 155 : 220, r = narrow ? 95 : 90;
+      poly('orbit', 'el:electrons', Array.from({ length: 97 }, (_, i) => [cx + r * Math.cos(i * Math.PI / 48), cy + r * Math.sin(i * Math.PI / 48)]));
+      circle('nucleus', 'el:nucleus', cx, cy, 32, 'white', m.protons + '＋');
+      for (let i = 0; i < m.electronCount; i++) {
+        const a = i * Math.PI * 2 / m.electronCount;
+        circle('electron-' + i, 'el:electrons', cx + r * Math.cos(a), cy + r * Math.sin(a), 6, 'bluePen');
+      }
+      text('nucleus', 'el:nucleus', cx, cy + r + 15, '原子核（陽子 ' + m.protons + ' 個）', 'middle');
+      const lost = m.charge > 0 ? '電子 ' + m.charge + ' 個を失う' : m.charge < 0 ? '電子 1 個を受けとる' : '電子の数はそのまま';
+      text('lost', 'label:lost', w / 2, 12, lost, 'middle', 'bluePen');
+      if (m.charge) {
+        const a = [cx + r * .72, cy - r * .72], b = [cx + r + 10, cy - r - 25];
+        arrow('lost', 'label:lost', ...(m.charge > 0 ? [...a, ...b] : [...b, ...a]));
+      }
+      const x = w * .52;
+      note('protons', 'label:counts', x, 100, '陽子 ' + m.protons + ' 個（＋の電気）');
+      note('electrons', 'label:counts', x, 130, '電子 ' + m.electronCount + ' 個（−の電気）');
+      if (!narrow && w < 500) {
+        p.labels.protons.lines = ['陽子 ' + m.protons + ' 個', '（＋の電気）']; p.labels.protons.y = 110 * u;
+        p.labels.electrons.lines = ['電子 ' + m.electronCount + ' 個', '（−の電気）']; p.labels.electrons.y = 160 * u;
+      }
+      const ionText = m.charge ? (m.charge > 0 ? '＋' : '−') + 'の電気が ' + Math.abs(m.charge) + ' 個ぶん多い → ' + (m.charge > 0 ? '陽' : '陰') + 'イオンになる' : '＋と−の電気が同じ数 → 電気をおびていない';
+      const ionLabel = note('ion', 'label:ion', x, 206, ionText);
+      if (!narrow) ionLabel.lines = m.charge ? [(m.charge > 0 ? '＋' : '−') + 'の電気が ' + Math.abs(m.charge) + ' 個ぶん多い ', '→ ' + (m.charge > 0 ? '陽' : '陰') + 'イオンになる'] : ['＋と−の電気が同じ数 ', '→ 電気をおびていない'];
+      if (!narrow && w < 500 && m.charge) ionLabel.lines = [(m.charge > 0 ? '＋' : '−') + 'の電気が ', Math.abs(m.charge) + ' 個ぶん多い ', '→ ' + (m.charge > 0 ? '陽' : '陰') + 'イオンになる'];
+      const formula = note('formula', 'label:formula', x, 302, m.usual ? m.formula + ' ' + m.name : '！ このイオンは、ふつうはできません');
+      if (!narrow) formula.lines = m.usual ? [m.formula + ' ', m.name] : ['！ このイオンは、', 'ふつうはできません'];
+      if (narrow && m.usual) formula.text = 'できた粒子: ' + formula.text;
+      if (!narrow && w < 500 && m.name === 'マグネシウムイオン') formula.lines = [m.formula + ' ', 'マグネシウム', 'イオン'];
+    } else if (kind === 'ion-electrolysis') {
+      const left = 8, right = w - 8, top = 145, bottom = narrow ? 330 : 282, cLeft = m.cathodeSide === 'left';
+      const electrodeX = narrow ? 26 : 55, cathode = cLeft ? electrodeX : w - electrodeX, anode = cLeft ? w - electrodeX : electrodeX;
+      vessel('beaker', 'el:beaker', left, top, right - left, bottom - top);
+      rect('source', 'el:source', w / 2 - 42, 14, 84, 32);
+      text('source', 'el:source', w / 2, 20, '電源', 'middle').inside = ['source'];
+      for (const x of [electrodeX, w - electrodeX]) {
+        const negative = x === cathode;
+        poly('wire-' + x, 'el:source', [[x, 167], [x, 30], [w / 2 + (x < w / 2 ? -42 : 42), 30]]);
+        text('sign-' + x, 'el:source', w / 2 + (x < w / 2 ? -58 : 58), 5, negative ? '−' : '＋', 'middle');
+        rect('electrode-' + x, 'el:beaker', x - 5, 155, 10, 110, 'normal');
+        text('electrode-' + x, 'el:source', x < w / 2 ? electrodeX + 15 : w - electrodeX - 15, narrow && x < w / 2 ? 92 : 117, negative ? '陰極（−）' : '陽極（＋）', x < w / 2 ? 'start' : 'end');
+        arrow('electron-' + x, 'el:source', x, negative ? 55 : 105, x, negative ? 105 : 55);
+      }
+      text('electron-direction', 'el:source', w / 2, 62, '電子の向き', 'middle', 'bluePen');
+      // イオンを電極の内側に、生成物を電極の外側に置く。
+      for (const [key, count, symbol, side] of [['cu', m.cuIons, 'Cu²⁺', cLeft], ['cl', m.clIons, 'Cl⁻', !cLeft]]) {
+        const base = side ? electrodeX + 39 : w - electrodeX - 39, dir = side ? 1 : -1, cols = narrow ? 2 : 3, step = symbol === 'Cu²⁺' ? 40 : 32;
+        for (let i = 0; i < count; i++) circle(key + '-' + i, 'el:ions', base + dir * (i % cols) * step, 168 + Math.floor(i / cols) * step, symbol === 'Cu²⁺' ? 19 : 15, 'white', symbol);
+      }
+      for (let i = 0; i < m.copperAtoms; i++) circle('copper-' + i, 'el:copper', cathode + (cLeft ? -12 : 12), 175 + i * 22, 7, 'copper');
+      for (let i = 0; i < m.chlorineMolecules; i++) {
+        const x = anode + (cLeft ? 15 : -15), y = 172 + i * 25;
+        circle('chlorine-' + i + '-a', 'el:chlorine', x - 4, y, 5, 'btbGreen'); circle('chlorine-' + i + '-b', 'el:chlorine', x + 4, y, 5, 'btbGreen');
+      }
+      note('copper', 'el:copper', cLeft ? 75 : w - 75, 92, '銅が付く電極', cLeft ? 'start' : 'end', 'copper');
+      note('chlorine', 'el:chlorine', cLeft ? w - 75 : 75, 92, '塩素が出る電極', cLeft ? 'end' : 'start', 'green');
+      note('ions', 'label:ions', 10, 289, '銅イオン Cu²⁺・塩化物イオン Cl⁻');
+      note('result', 'label:result', 10, 314, m.minutes ? '銅原子 ' + m.copperAtoms + ' 個・塩素分子 ' + m.chlorineMolecules + ' 個ができた' : 'まだ何もできていない');
+      slider(392);
+    } else if (kind === 'ion-neutral') {
+      slider(61, 'el:added');
+      const btb = 'BTB 溶液の色: ' + m.btb + '（' + ION.natures[m.nature] + '）';
+      note('remain', 'label:remain', 10, 368, '残り H⁺ ' + m.h + ' 個・OH⁻ ' + m.oh + ' 個');
+      note('btb', 'label:btb', 10, 394, btb);
+      if (!narrow) {
+        vessel('beaker', 'el:beaker', 12, 131, 174, 203, { acid: 'btbYellow', neutral: 'btbGreen', alkaline: 'btbBlue' }[m.nature], ION.btbOpacity);
+        let index = 0;
+        for (const [key, count, symbol, group] of [['h', m.h, 'H⁺', 'el:acid-ions'], ['cl', m.cl, 'Cl⁻', 'el:acid-ions'], ['na', m.na, 'Na⁺', 'el:added'], ['oh', m.oh, 'OH⁻', 'el:added'], ['water', m.water, 'H₂O', 'el:water']]) {
+          for (let i = 0; i < count; i++, index++) circle(key + '-' + i, group, 36 + index % 4 * 42, 157 + Math.floor(index / 4) * 38, 17, 'white', symbol);
+        }
+      } else {
+        const value = 'ビーカーの中: H⁺ ' + m.h + ' 個・Cl⁻ ' + m.cl + ' 個・Na⁺ ' + m.na + ' 個' + (m.oh ? '・OH⁻ ' + m.oh + ' 個' : '') + '・中和でできた水 ' + m.water + ' 個（BTB 溶液は' + m.btb + '）';
+        const row = note('beaker-summary', 'el:beaker', 0, 0, value);
+        row.groups = ['el:acid-ions', 'el:added', 'el:water'];
+      }
+      p.anchors.added = { ...p.handle, labelKeys: narrow ? ['beaker-summary'] : ['control-title'] };
+      const gx = narrow ? 36 : 224, gy = 287, gw = w - gx - 57, gh = 154;
+      p.graph = { ...pos(gx, gy), width: gw * u, height: gh * u };
+      const xy = (x, y) => [gx + x / 8 * gw, gy - y / 8 * gh];
+      poly('axes', 'graph', [[gx, gy - gh], [gx, gy], [gx + gw, gy]], 'text');
+      text('graph-y', 'graph', gx, 109, 'イオンの数〔個〕');
+      const axis = text('graph-x', 'graph', gx, 322, '加えた量〔OH⁻ の数〕');
+      if (!narrow && w < 500) axis.lines = ['加えた量', '〔OH⁻ の数〕'];
+      for (const n of [0, 4, 8]) {
+        const [x] = xy(n, 0), [, y] = xy(0, n);
+        line('graph-x-' + n + '-tick', 'graph', x, gy, x, gy + 5);
+        text('graph-x-' + n, 'graph', x, gy + 10, String(n), 'middle').tick = true;
+        line('graph-y-' + n + '-tick', 'graph', gx - 5, y, gx, y);
+        text('graph-y-' + n, 'graph', gx - 10, y - 9.6, String(n), 'end').tick = true;
+      }
+      line('now', 'graph-point', ...xy(m.added, 0), ...xy(m.added, 8), 'normal', true);
+      const graphs = [['h', 'H⁺', 'redPen', null], ['oh', 'OH⁻', 'bluePen', '.05 .03'], ...(m.graph === 'all' ? [['na', 'Na⁺', 'green', '.008 .025'], ['cl', 'Cl⁻', 'ray', '.06 .02 .008 .02']] : [])];
+      for (const [key, symbol, color, dash] of graphs) {
+        poly('graph-' + key, 'graph-line', Array.from({ length: 9 }, (_, i) => xy(i, ion.neutral(i, m.graph)[key])), color, dash);
+        const [x, y] = xy(m.added, m[key]); circle('current-' + key, 'graph-point', x, y, 4, color);
+        // OH⁻ と Cl⁻ の終点が同じでも、名前を別々の行に置く。
+        const endY = key === 'h' ? gy - 8 : key === 'na' ? gy - gh - 8 : key === 'oh' ? gy - gh / 2 - 28 : gy - gh / 2 + 3;
+        text('line-' + key, 'graph-line', gx + gw + 10, endY, symbol, 'start', color);
+      }
+    } else {
+      const metal = ION.metals[m.metals], mid = w / 2, lx = 40, rx = w - 40;
+      // 導線と二つの矢印は別々の高さに置き、向きの文と重ねない。
+      poly('wire', 'el:motor', [[lx, 208], [lx, 45], [mid - 43, 45]], 'text');
+      poly('wire-right', 'el:motor', [[mid + 43, 45], [rx, 45], [rx, 208]], 'text');
+      rect('motor', 'el:motor', mid - 43, 30, 86, 30);
+      text('motor', 'el:motor', mid, 35, 'モーター', 'middle').inside = ['motor'];
+      if (m.flows) {
+        arrow('electron', 'label:electron', 75, 90, w - 75, 90);
+        text('electron', 'label:electron', mid, 65, '電子の向き →', 'middle', 'bluePen');
+        arrow('current', 'label:current', w - 75, 132, 75, 132, 'redPen');
+        text('current', 'label:current', mid, 107, '← 電流の向き', 'middle', 'redPen');
+      } else text('no-current', 'label:current', mid, 85, '電流は流れない', 'middle');
+      const top = 203, bottom = narrow ? 399 : 299;
+      vessel('cell', 'el:cell', 10, top, w - 20, bottom - top);
+      line('separator', 'el:cell', mid, top, mid, bottom, 'normal', true);
+      text('separator', 'el:cell', mid, 174, 'セロハン', 'middle');
+      rect('left-plate', 'el:cell', lx - 5, top + 4, 10, 86, m.metals === 'cu-cu' ? 'copper' : 'normal');
+      rect('right-plate', 'el:cell', rx - 5, top + 4, 10, 86, 'copper');
+      text('left-plate', 'el:cell', 60, 150, metal.plate);
+      text('right-plate', 'el:cell', w - 60, 150, '銅板', 'end');
+      const leftSolution = text('left-solution', 'el:cell', 8, bottom + 6, metal.solution);
+      const rightSolution = text('right-solution', 'el:cell', w - 8, bottom + 6, '硫酸銅水溶液', 'end');
+      if (narrow) {
+        leftSolution.below = rightSolution.below = true;
+        leftSolution.text = '左の水溶液: ' + metal.solution; rightSolution.text = '右の水溶液: 硫酸銅水溶液';
+      }
+      for (let i = 0; i < m.dissolved; i++) circle('dissolved-' + i, 'el:zinc-ion', lx + 38 + (narrow ? 0 : i % 2 * 44), 232 + (narrow ? i : Math.floor(i / 2)) * 46, 21, 'white', metal.ion);
+      if (m.metals === 'cu-cu') for (let i = 0; i < ION.batteryMax; i++) circle('left-cu-' + i, 'el:zinc-ion', lx + 38 + (narrow ? 0 : i % 2 * 44), 232 + (narrow ? i : Math.floor(i / 2)) * 46, 21, 'white', 'Cu²⁺');
+      for (let i = 0; i < m.cuIons; i++) circle('cu-' + i, 'el:copper-atom', rx - 38 - (narrow ? 0 : i % 2 * 44), 232 + (narrow ? i : Math.floor(i / 2)) * 46, 21, 'white', 'Cu²⁺');
+      for (let i = 0; i < m.deposited; i++) circle('deposited-' + i, 'el:copper-atom', rx + 12, 221 + i * 23, 7, 'copper');
+      if (m.flows) {
+        note('negative', 'label:poles', 8, 5, '−極 ' + metal.plate);
+        note('positive', 'label:poles', w - 8, 5, '＋極 銅板', 'end');
+      }
+      note('count', 'label:count', 8, 333, '動いた電子 ' + m.movedElectrons + ' 個');
+      slider(narrow ? 472 : 372);
+      if (!narrow) { p.labels['control-title'].x = (w - 8) * u; p.labels['control-title'].anchor = 'end'; }
+    }
+  }
+
   function traceWeather(scene, result, layout = {}) {
     const m = result.measures = weatherMeasures(scene), kind = scene.kind;
     const p = result.matter = { kind, rectangles: [], vessels: [], lines: [], polylines: [], points: [], labels: {}, anchors: {} };
@@ -1482,6 +1704,7 @@
     const result = empty();
     const errors = validateScene(scene);
     if (errors.length) { result.notes.push('この図は表示できません', ...errors); return result; }
+    if (ionKind(scene.kind)) { traceIon(scene, result, layout); return result; }
     if (weatherKind(scene.kind)) { traceWeather(scene, result, layout); return result; }
     if (elecKind(scene.kind)) { traceElec(scene, result, layout); return result; }
     if (chemKind(scene.kind)) { traceChem(scene, result, layout); return result; }
@@ -1498,6 +1721,7 @@
 
   function handles(scene) {
     if (validateScene(scene).length) return [];
+    if (ionKind(scene.kind)) return scene.kind === 'ion-atom' ? [] : [{ elementId: scene.elements[0].id, handle: ionSpec(scene.kind)[1], label: scene.kind === 'ion-neutral' ? '加えた量' : '時間', ...trace(scene).matter.handle }];
     if (weatherKind(scene.kind)) return [{ elementId: scene.elements[0].id, handle: weatherSpec(scene.kind)[1], label: weatherSpec(scene.kind)[3], ...trace(scene).matter.handle }];
     if (elecKind(scene.kind)) return ['elec-ohm', 'elec-power'].includes(scene.kind) ? [elecHandle(scene)] : [];
     if (chemKind(scene.kind)) return scene.kind === 'chem-equation' ? [] : [{ elementId: scene.elements[0].id, handle: scene.kind === 'chem-mass' ? 'mass' : 'minutes', label: scene.kind === 'chem-mass' ? '金属の質量' : '時間', ...chemPosition(scene) }];
@@ -1585,6 +1809,10 @@
 
   function stepHandle(scene, elementId, handle, key) {
     if (validateScene(scene).length) return scene;
+    if (ionKind(scene.kind)) {
+      if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle) || !['ArrowLeft', 'ArrowRight'].includes(key)) return scene;
+      return ionValue(scene, clamp(scene.elements[0][handle] + (key === 'ArrowRight' ? 1 : -1), 0, ionSpec(scene.kind)[3]));
+    }
     if (weatherKind(scene.kind)) {
       if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle)) return scene;
       const vertical = handle === 'height', increase = vertical ? 'ArrowUp' : 'ArrowRight', decrease = vertical ? 'ArrowDown' : 'ArrowLeft';
@@ -1625,6 +1853,10 @@
     if (!record(point) || !number(point.x) || !number(point.y)) return scene;
     if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle)) return scene;
     const next = copy(scene), e = next.elements.find(item => item.id === elementId);
+    if (ionKind(scene.kind)) {
+      const c = trace(scene).matter.control;
+      return ionValue(scene, Math.round((clamp(point.x, c.x, c.x + c.width) - c.x) / c.width * ionSpec(scene.kind)[3] + EPS));
+    }
     if (weatherKind(scene.kind)) {
       const p = trace(scene).matter, c = p.control;
       if (handle === 'position') {
@@ -1739,6 +1971,12 @@
   }
 
   function setOption(scene, key, value) {
+    if (!validateScene(scene).length && ionKind(scene.kind)) {
+      if (!Object.hasOwn(scene.options, key)) return scene;
+      const next = copy(scene); next.options[key] = value;
+      if (scene.kind === 'ion-electrolysis' && value !== scene.options[key]) next.elements[0].minutes = 0;
+      return validateScene(next).length ? scene : next;
+    }
     if (!validateScene(scene).length && weatherKind(scene.kind)) {
       if (!Object.hasOwn(scene.options, key)) return scene;
       const next = copy(scene); next.options[key] = value; return validateScene(next).length ? scene : next;
