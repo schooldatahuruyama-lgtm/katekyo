@@ -7,6 +7,7 @@
   const force = typeof module === 'object' && module.exports ? require('./force.js') : root.Hikari.force;
   const matter = typeof module === 'object' && module.exports ? require('./matter.js') : root.Hikari.matter;
   const S = config.sound;
+  const chem = typeof module === 'object' && module.exports ? require('./chem.js') : root.Hikari.chem;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const UNITS = [
     { id: 'light', title: '中 1 光の世界', teacher: 'E',
@@ -16,6 +17,7 @@
     { id: 'bio1', title: '中 1 生物の観察と分類', teacher: 'E', boards: ['bio-flower', 'bio-plants', 'bio-animals'] },
     { id: 'matter1', title: '中 1 身のまわりの物質', teacher: 'E', boards: ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state'] },
     { id: 'earth1', title: '中 1 大地の成り立ちと変化', teacher: 'E', boards: ['earth-quake', 'earth-volcano', 'earth-strata'] },
+    { id: 'chem2', title: '中 2 化学変化と原子・分子', teacher: 'E', boards: ['chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat'] },
     { id: 'bio2', title: '中 2 生物の体のつくりとはたらき', teacher: 'E', boards: ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex'] },
     { id: 'life3', title: '中 3 生命の連続性', teacher: 'E', boards: ['life-division', 'life-reproduction', 'life-heredity', 'life-generations'] },
     { id: 'eco3', title: '中 3 自然と人間', teacher: 'E', boards: ['eco-pyramid', 'eco-carbon'] },
@@ -439,6 +441,52 @@
       ] }
   );
 
+  data.push(
+    { id: 'chem-equation', title: '化学反応式', question: '化学反応式の数は、どう合わせる？', heading: '左と右で、原子の数を合わせよう',
+      intro: '化学変化の前と後で、原子の種類と数は変わりません。化学式の前の数（係数）を変えて、左と右の原子の数を合わせましょう。',
+      scene: { id: 'chem-equation-basic', kind: 'chem-equation', elements: [{ id: 'equation', type: 'equation' }], options: { reaction: 'water', a: 1, b: 1, c: 1 } }, controls: [],
+      prompts: [
+        { id: 'equation-1', text: '水素原子を左右とも 4 個、酸素原子を左右とも 2 個にして、数を合わせよう。', when: { all: [{ measure: 'reaction', op: 'is', value: 'water' }, { measure: 'simplest', op: 'is', value: true }] } },
+        { id: 'equation-2', text: '「銅の酸化」に切り替えて、銅原子を左右とも 2 個にして数を合わせよう。', when: { all: [{ measure: 'reaction', op: 'is', value: 'copper' }, { measure: 'simplest', op: 'is', value: true }] } },
+        { id: 'equation-3', text: '「水の電気分解」に切り替えて、酸素原子を左右とも 2 個にして数を合わせよう。', when: { all: [{ measure: 'reaction', op: 'is', value: 'electrolysis' }, { measure: 'simplest', op: 'is', value: true }] } },
+      ] },
+    { id: 'chem-mass', title: '化合する質量の割合', question: '銅と酸素は、どんな割合で結びつく？', heading: '金属と結びつく酸素の質量をしらべよう',
+      intro: '金属を空気中でじゅうぶんに加熱すると、決まった質量の比で酸素と結びつきます。金属の質量を変えて、結びつく酸素の質量をしらべましょう。',
+      scene: { id: 'chem-mass-basic', kind: 'chem-mass', elements: [{ id: 'metal', type: 'metal', massTenths: 12, tried: [12] }], options: { metal: 'copper' } }, controls: [],
+      prompts: [
+        { id: 'mass-1', text: '銅を 2.0 g にして、酸化銅を 2.5 g つくろう。', when: { all: [{ measure: 'metal', op: 'is', value: 'copper' }, { measure: 'massTenths', op: 'is', value: 20 }] } },
+        { id: 'mass-2', text: '結びつく酸素が 0.2 g になる銅の質量をさがそう。', when: { all: [{ measure: 'metal', op: 'is', value: 'copper' }, { measure: 'massTenths', op: 'is', value: 8 }] } },
+        { id: 'mass-3', text: 'マグネシウムに切り替えて、1.2 g のマグネシウムと結びつく酸素が 0.8 g になることをたしかめよう。', when: { all: [{ measure: 'metal', op: 'is', value: 'magnesium' }, { measure: 'massTenths', op: 'is', value: 12 }] } },
+      ] },
+    { id: 'chem-decompose', title: '水の電気分解', question: '水を分解すると、何がどれだけ出る？', heading: '水を分解して出る気体をしらべよう',
+      intro: '水に電流を流すと、水素と酸素に分解します。電流を流す時間を変えて、たまる気体の体積をくらべましょう。',
+      scene: { id: 'chem-decompose-basic', kind: 'chem-decompose', elements: [{ id: 'timer', type: 'timer', minutes: 4 }], options: { model: 'show' } }, controls: [],
+      prompts: [
+        { id: 'decompose-1', text: '時間を 8 分にして、水素を 8.0 cm³ ためよう。', when: { measure: 'minutes', op: 'is', value: 8 } },
+        { id: 'decompose-2', text: '酸素が 3.0 cm³ たまる時間をさがそう。', when: { measure: 'minutes', op: 'is', value: 6 } },
+        { id: 'decompose-3', text: '水素が 5.0 cm³、酸素が 2.5 cm³ になる時間をさがそう。', when: { measure: 'minutes', op: 'is', value: 5 } },
+      ] },
+    { id: 'chem-heat', title: '化学変化と熱', question: '化学変化で、温度はどう変わる？', heading: '化学変化のときの温度の変化をしらべよう',
+      intro: '化学変化には、熱を出すものと、熱を吸収するものがあります。時間を変えて、温度の変わり方をくらべましょう。',
+      scene: { id: 'chem-heat-basic', kind: 'chem-heat', elements: [{ id: 'timer', type: 'timer', minutes: 4 }], options: { reaction: 'exo' } }, controls: [],
+      prompts: [
+        { id: 'heat-1', text: '発熱反応で、時間を 10 分にして温度を 72 ℃ にしよう。', when: { all: [{ measure: 'reaction', op: 'is', value: 'exo' }, { measure: 'minutes', op: 'is', value: 10 }] } },
+        { id: 'heat-2', text: '吸熱反応に切り替えて、5 分後の温度が 4 ℃ になることをたしかめよう。', when: { all: [{ measure: 'reaction', op: 'is', value: 'endo' }, { measure: 'minutes', op: 'is', value: 5 }] } },
+        { id: 'heat-3', text: '吸熱反応で、温度がはじめより 13 ℃ 下がる時間をさがそう。', when: { all: [{ measure: 'reaction', op: 'is', value: 'endo' }, { measure: 'minutes', op: 'is', value: 3 }] } },
+      ] }
+  );
+
+  function chemControls(current) {
+    const choice = (key, label, pairs) => ({ key, label, choices: pairs.map(([value, label]) => ({ value, label })) });
+    if (current.kind === 'chem-equation') return [
+      ...['a', 'b', 'c'].map((key, i) => choice(key, config.chem.reactions[current.options.reaction].formulas[i] + ' の数', [1, 2, 3, 4].map(n => [n, String(n)]))),
+      choice('reaction', '反応', Object.entries(config.chem.reactions).map(([key, r]) => [key, r.label])),
+    ];
+    if (current.kind === 'chem-mass') return [choice('metal', '金属', Object.entries(config.chem.metals).map(([key, r]) => [key, r.name]))];
+    if (current.kind === 'chem-decompose') return [choice('model', '分子のモデル', [['show', '出す'], ['hide', 'かくす']])];
+    return [choice('reaction', '反応', [['exo', '鉄粉と活性炭と食塩水（発熱）'], ['endo', '塩化アンモニウムと水酸化バリウム（吸熱）']])];
+  }
+
   const order = UNITS.flatMap(unit => unit.boards);
   data.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 
@@ -506,6 +554,11 @@
         return scene.validateScene(board.scene).length || board.scene.kind !== id ? [] : JSON.parse(JSON.stringify(original.controls));
       },
     });
+    if (id.startsWith('chem-')) Object.defineProperty(board, 'controls', {
+      enumerable: true, configurable: true, get() {
+        return scene.validateScene(board.scene).length || board.scene.kind !== id ? [] : chemControls(board.scene);
+      },
+    });
     return board;
   }
 
@@ -547,6 +600,23 @@
       if (!Number.isFinite(value) || !Number.isFinite(base) || base <= 0) return null;
       const result = value / base;
       return Number.isFinite(result) ? result : null;
+    }
+    if (id.startsWith('chem-')) {
+      const m = measures, expected = id === 'chem-equation' ? chem.equation(m.reaction, m.a, m.b, m.c) : id === 'chem-mass' ?
+        chem.mass(m.metal, m.massTenths, m.tried) : id === 'chem-decompose' ? chem.decompose(m.minutes, m.model) : chem.heat(m.reaction, m.minutes);
+      if (!expected || Object.keys(expected).some(key => JSON.stringify(expected[key]) !== JSON.stringify(m[key]))) return [];
+      if (id === 'chem-equation') {
+        Object.keys(m.left).filter(a => m.left[a] || m.right[a]).forEach(a => text(config.chem.atoms[a].name + ' 左 ' + m.left[a] + ' 個・右 ' + m.right[a] + ' 個'));
+        text(chem.resultText(m));
+      } else if (id === 'chem-mass') {
+        const r = config.chem.metals[m.metal];
+        text(r.name + ' ' + chem.tenthsText(m.massTenths) + ' g'); text('結びついた酸素 ' + chem.tenthsText(m.oxygenTenths) + ' g'); text(r.oxide + ' ' + chem.tenthsText(m.oxideTenths) + ' g');
+      } else {
+        text('時間 ' + m.minutes + ' 分');
+        if (id === 'chem-decompose') { text('水素 ' + chem.tenthsText(m.hydrogenTenths) + ' cm³'); text('酸素 ' + chem.tenthsText(m.oxygenTenths) + ' cm³'); }
+        else { text('温度 ' + m.temp + ' ℃'); text(chem.deltaText(m.delta)); }
+      }
+      return lines;
     }
     if (id.startsWith('matter-')) {
       const expected = id === 'matter-density' ? matter.density(measures.substance, measures.volume) :

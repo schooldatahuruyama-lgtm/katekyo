@@ -76,6 +76,29 @@
         model: Object.freeze({ x: 410, y: 125, width: 170, height: 155 }),
       }),
     }),
+    chem: Object.freeze({
+      coefficient: Object.freeze({ min: 1, max: 4, step: 1 }),
+      reactions: Object.freeze({
+        water: Object.freeze({ label: '水素と酸素から水', formulas: ['H₂', 'O₂', 'H₂O'], names: ['水素分子', '酸素分子', '水分子'], atoms: [{ H: 2 }, { O: 2 }, { H: 2, O: 1 }], split: 2, simplest: [2, 1, 2] }),
+        copper: Object.freeze({ label: '銅の酸化', formulas: ['Cu', 'O₂', 'CuO'], names: ['銅原子', '酸素分子', '酸化銅'], atoms: [{ Cu: 1 }, { O: 2 }, { Cu: 1, O: 1 }], split: 2, simplest: [2, 1, 2] }),
+        electrolysis: Object.freeze({ label: '水の電気分解', formulas: ['H₂O', 'H₂', 'O₂'], names: ['水分子', '水素分子', '酸素分子'], atoms: [{ H: 2, O: 1 }, { H: 2 }, { O: 2 }], split: 1, simplest: [2, 2, 1] }),
+      }),
+      metals: Object.freeze({
+        copper: Object.freeze({ name: '銅', min: 4, max: 20, step: 4, initial: 12, metalRatio: 4, oxygenRatio: 1, oxide: '酸化銅', maxOxygen: 5 }),
+        magnesium: Object.freeze({ name: 'マグネシウム', min: 3, max: 15, step: 3, initial: 9, metalRatio: 3, oxygenRatio: 2, oxide: '酸化マグネシウム', maxOxygen: 10 }),
+      }),
+      decompose: Object.freeze({ min: 0, max: 8, step: 1, hydrogenPerMinute: 10, oxygenPerMinute: 5 }),
+      heat: Object.freeze({ min: 0, max: 10, step: 1,
+        exo: Object.freeze([20, 32, 42, 50, 58, 63, 67, 69, 71, 72, 72]),
+        endo: Object.freeze([20, 13, 9, 7, 5, 4, 4, 3, 3, 3, 3]),
+      }),
+      atoms: Object.freeze({ H: { name: '水素原子', color: 'white', radius: 10 }, O: { name: '酸素原子', color: 'redPen', radius: 14 }, Cu: { name: '銅原子', color: 'copper', radius: 14 } }),
+      layout: Object.freeze({
+        mass: Object.freeze({ x: 310, y: 340, width: 250, height: 250 }),
+        heat: Object.freeze({ x: 330, y: 340, width: 220, height: 240 }),
+        timer: Object.freeze({ x: 380, y: 90, width: 180 }),
+      }),
+    }),
     earth: Object.freeze({
       pSpeed: 6, sSpeed: 3,
       distance: Object.freeze({ min: 30, max: 240, step: 30 }),
@@ -106,7 +129,7 @@
     colors: Object.freeze({
       ray: '#B45C00', bluePen: '#176AA3', redPen: '#B23A36', normal: '#67748B',
       green: '#216E43', paper: '#FAF7EE', blue: '#1A5CFF', background: '#EEF3FF',
-      text: '#1B2430', mutedText: '#5B6676',
+      text: '#1B2430', mutedText: '#5B6676', white: '#FFFFFF', copper: '#B87333',
     }),
   };
   Object.freeze(api);

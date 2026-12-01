@@ -432,7 +432,7 @@ test('中2生物: 375pxで4盤のボタンとホームの見出しを折り返�
   assert.match(css, /\.seg button\s*\{[^}]*min-height:\s*44px/);
   assert.match(css, /\.seg button\s*\{[^}]*max-width:\s*100%;[^}]*overflow-wrap:\s*anywhere/);
   const home = screen('', 375); home.api.app.start(home.host);
-  const heading = home.find(el => el.tagName === 'h2' && el.textContent.startsWith('中 2'));
+  const heading = home.find(el => el.tagName === 'h2' && el.textContent.startsWith(boards.units().find(u => u.id === 'bio2').title));
   assert.equal(heading.textContent, boards.units().find(u => u.id === 'bio2').title + ' ― ボードをえらぶ');
   assert.equal(heading.parent.className, 'list');
   assert.doesNotMatch(css.match(/\.list h2\s*\{[^}]*\}/)[0], /nowrap|width:\s*\d+px/);
@@ -1872,6 +1872,7 @@ function screen(search = '', width = 600, options = {}) {
   doc.defaultView = win;
   const host = new Element('main');
   const context = vm.createContext({ document: doc, URL, Hikari: { config: require('../js/config.js'),
+    scriptsChem2: require('../content/scripts-chem2.js'), voiceDataChem2: require('../content/voice-chem2.js'),
     scriptsEarth1: require('../content/scripts-earth1.js'), voiceDataEarth1: require('../content/voice-earth1.js'),
     scriptsMatter1: require('../content/scripts-matter1.js'), voiceDataMatter1: require('../content/voice-matter1.js'),
     scriptsEco3: require('../content/scripts-eco3.js'), voiceDataEco3: require('../content/voice-eco3.js'),
@@ -1908,7 +1909,7 @@ for (const { id } of boards.list()) {
     const ui = screen(), board = boards.get(id);
     const renderer = ui.api.boardView.create(ui.host, board);
     assert.equal(ui.find(el => el.tagName === 'svg').attributes.viewBox, '0 0 600 420');
-    assert.ok(ui.find(el => el.tagName === (id === 'earth-quake' ? 'line' : id.startsWith('earth-') ? 'image' : id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
+    assert.ok(ui.find(el => el.tagName === (id === 'chem-equation' ? 'circle' : id.startsWith('chem-') ? 'path' : id === 'earth-quake' ? 'line' : id.startsWith('earth-') ? 'image' : id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
     for (const handle of scene.handles(board.scene)) {
       const knob = ui.find(el => el.attributes['data-element-id'] === handle.elementId && el.attributes['data-handle'] === handle.handle);
       assert.equal(knob.attributes.tabindex, '0');
@@ -1940,7 +1941,7 @@ test('描画した文字は配置計算の位置・大きさと一致し、ふ�
     const data = boardView.labelData(board, result, s);
     const placed = view.placeLabels(data.labels, data.obstacles, s, boardView.lineData(board.scene, result));
     const rendered = [];
-    function collect(el) { if (el.tagName === 'text' && !['knob-mark', 'picture-error'].includes(el.attributes.class)) rendered.push(el); el.children.forEach(collect); }
+    function collect(el) { if (el.tagName === 'text' && !el.attributes['data-atom-symbol'] && !['knob-mark', 'picture-error'].includes(el.attributes.class)) rendered.push(el); el.children.forEach(collect); }
     collect(ui.host);
     assert.equal(rendered.length, placed.filter(p => !p.hidden).length);
     let index = 0;
@@ -2249,7 +2250,7 @@ const scriptsBio1 = require('../content/scripts-bio1.js');
 const scriptsBio2 = require('../content/scripts-bio2.js');
 const scriptsLife3 = require('../content/scripts-life3.js');
 const scriptsEco3 = require('../content/scripts-eco3.js');
-const boardScripts = id => id.startsWith('earth-') ? require('../content/scripts-earth1.js') : id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
+const boardScripts = id => id.startsWith('chem-') ? require('../content/scripts-chem2.js') : id.startsWith('earth-') ? require('../content/scripts-earth1.js') : id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
 const explain = require('../js/explain.js');
 const voiceData = require('../content/voice-light.js');
 const settle = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
@@ -2557,7 +2558,7 @@ test('start・end・middle の文字の切り抜きは箱の左端から始ま�
   for (const { id } of boards.list()) {
     const { ui } = animationBoard(id);
     const rects = elements(ui, el => el.tagName === 'clipPath' && el.attributes.id.includes('-text-')).map(el => el.children[0]);
-    for (const [index, text] of elements(ui, el => el.tagName === 'text' && el.attributes.class !== 'picture-error').entries()) {
+    for (const [index, text] of elements(ui, el => el.tagName === 'text' && !el.attributes['data-atom-symbol'] && el.attributes.class !== 'picture-error').entries()) {
       const anchor = text.attributes['text-anchor']; anchors.add(anchor);
       const size = Number(text.attributes['font-size']), rows = text.children.filter(el => el.tagName === 'tspan').map(el => el.textContent);
       const width = text.attributes.class === 'picture-text' ? Math.max(...(rows.length ? rows : [text.textContent]).map(row => view.pictureTextWidth(row, size))) :
@@ -3060,7 +3061,7 @@ for (const { id } of boards.list()) {
     const timeline = explain.buildTimeline(steps, board.scene, scene.trace(board.scene), scene.handles(board.scene), { readMs: steps.map(step => explain.readMs(step.lines.E)) });
     const seen = new Set([currentWords(ui)]), readoutStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
     const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-    const forceToken = { 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
+    const forceToken = { 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
     const firstReadout = (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) : readoutStep >= 0 ? readoutStep : labelStep >= 0 ? labelStep : steps.length - 1;
     const limit = timeline.total + steps.length * 100;
     for (let time = 0; time <= limit && !ui.find(el => el.className === 'explain-controls').hidden; time += 100) {
@@ -4669,3 +4670,338 @@ for (const width of [279, 335, 375]) for (const id of ['matter-density', 'matter
     renderer.destroy();
   });
 }
+
+function chemVariants(id) {
+  const all = [];
+  if (id === 'chem-equation') {
+    for (const reaction of ['water', 'copper', 'electrolysis']) for (let a = 1; a <= 4; a++) for (let b = 1; b <= 4; b++) for (let c = 1; c <= 4; c++) {
+      const s = boards.get(id).scene; s.options = { reaction, a, b, c }; all.push(s);
+    }
+  } else if (id === 'chem-mass') {
+    for (const metal of ['copper', 'magnesium']) for (let i = 1; i <= 5; i++) {
+      const s = scene.setOption(boards.get(id).scene, 'metal', metal), mass = i * (metal === 'copper' ? 4 : 3);
+      s.elements[0].massTenths = mass; s.elements[0].tried = [mass]; all.push(s);
+    }
+  } else {
+    for (const option of id === 'chem-decompose' ? ['show', 'hide'] : ['exo', 'endo']) for (let minutes = 0; minutes <= (id === 'chem-decompose' ? 8 : 10); minutes++) {
+      const s = boards.get(id).scene; s.options[id === 'chem-decompose' ? 'model' : 'reaction'] = option; s.elements[0].minutes = minutes; all.push(s);
+    }
+  }
+  return all;
+}
+
+const chemIds = ['chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat'];
+test('化学説明: 盤の下の値は指定された手から現れる', () => {
+  for (const [id, at] of [['chem-equation', 2], ['chem-mass', 2], ['chem-decompose', 2], ['chem-heat', 1]]) {
+    const ui = screen('?board=' + id, 279); startLesson(ui);
+    const steps = require('../content/scripts-chem2.js').BOARDS[id];
+    for (let i = 0; i < steps.length; i++) {
+      assert.equal(ui.find(el => el.className === 'readout').hidden, i < at, id + '/' + i);
+      if (i < steps.length - 1) { ui.button('次へ').dispatch('click'); ui.button('次へ').dispatch('click'); }
+    }
+  }
+});
+
+for (const width of [279, 700]) test(`化学指示: ${width}px 移動した文字とbelowの行を指す`, () => {
+  for (const [id, token, anchor] of [['chem-equation', 'point:mismatch', 'mismatch'], ['chem-equation', 'point:coefficients', 'coefficients'], ['chem-decompose', 'point:gases', 'gases'], ['chem-heat', 'point:kind', 'kind']]) {
+    const { ui, board, renderer } = animationBoard(id, width);
+    renderer.setState(drawing(board, token, .5));
+    const r = scene.trace(board.scene, { widthPx: width }), keys = r.matter.anchors[anchor].labelKeys;
+    const rows = elements(ui, el => keys.includes(el.attributes['data-matter-below']));
+    for (const row of rows) assert.ok(row.children.some(el => el.className === 'picture-below-highlight' && el.style.opacity === '0.5'));
+    const inBoard = elements(ui, el => keys.includes(el.attributes['data-matter-text']));
+    const rings = pointHighlights(ui).filter(el => el.tagName === 'circle');
+    assert.equal(rings.length, inBoard.length);
+    for (const text of inBoard) assert.ok(rings.some(r => r.attributes.cx === text.attributes.x && r.attributes.cy === text.attributes.y));
+    renderer.destroy();
+  }
+});
+
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of chemIds) {
+  test(`化学表示: ${id} ${width}px 全配置で文字16px・余白4px・図との衝突なし・全文保持`, () => {
+    const ui = screen('', width), b = boards.get(id), renderer = ui.api.boardView.create(ui.host, b), size = view.sizes(width), unit = size.unitPerPx;
+    const variants = chemVariants(id).flatMap(s => {
+      if (id !== 'chem-mass') return [s];
+      const step = s.options.metal === 'copper' ? 4 : 3;
+      return Array.from({ length: 31 }, (_, i) => i + 1).flatMap(mask => {
+        const tried = [1, 2, 3, 4, 5].filter(n => mask & (1 << (n - 1))).map(n => n * step);
+        if (!tried.includes(s.elements[0].massTenths)) return [];
+        const next = structuredClone(s); next.elements[0].tried = tried; return [next];
+      });
+    });
+    assert.equal(variants.length, { 'chem-equation': 192, 'chem-mass': 160, 'chem-decompose': 18, 'chem-heat': 22 }[id]);
+    for (const current of variants) {
+      renderer.setScene(current);
+      const result = scene.trace(current, { widthPx: width }), p = result.matter;
+      const texts = elements(ui, el => el.attributes['data-matter-text']), boxes = texts.map(pictureBox);
+      const below = elements(ui, el => el.attributes['data-matter-below']);
+      if (p.narrow) {
+        const get = key => {
+          const el = texts.find(el => el.attributes['data-matter-text'] === key);
+          assert.ok(el, id + '/' + width + '/' + key + ' は盤内'); return pictureBox(el);
+        };
+        for (const mark of result.marks.filter(mark => !mark.below)) get(mark.key);
+        for (const mark of result.marks.filter(mark => mark.tick)) {
+          const box = get(mark.key), horizontal = mark.key.startsWith('graph-x-') || mark.key.startsWith('timer-');
+          const tickKey = mark.key.startsWith('timer-') ? 'timer-tick-' + (mark.key === 'timer-min' ? 0 : 8) :
+            mark.key.replace('graph-x-', 'graph-x-tick-').replace('graph-y-', 'graph-y-tick-').replace('thermometer-scale-', 'thermometer-tick-');
+          const tick = p.lines.find(l => l.key === tickKey);
+          assert.ok(tick, tickKey);
+          if (horizontal) {
+            assert.ok(Math.abs((box.left + box.right) / 2 - tick.to.x) < 1e-7, mark.key);
+            assert.ok((box.top - tick.to.y) / unit >= 0 && (box.top - tick.to.y) / unit <= 14 + 1e-7, mark.key);
+          } else {
+            assert.ok(Math.abs((box.top + box.bottom) / 2 - tick.from.y) < 1e-7, mark.key);
+            assert.ok((tick.from.x - box.right) / unit >= 0 && (tick.from.x - box.right) / unit <= 14 + 1e-7, mark.key);
+          }
+        }
+        const rows = below.map(el => el.textContent), m = result.measures;
+        assert.ok(rows.every(row => !/^[＋↓→]$/.test(row) && !/^(水|水素|酸素) [12] 個$/.test(row)));
+        if (id === 'chem-mass') {
+          const metal = require('../js/config.js').chem.metals[m.metal], fmt = require('../js/chem.js').tenthsText;
+          assert.equal(rows[0], metal.name + ' ' + fmt(m.massTenths) + ' g ＋ 酸素 ' + fmt(m.oxygenTenths) + ' g → ' + metal.oxide + ' ' + fmt(m.oxideTenths) + ' g');
+          assert.equal(p.rectangles.length, 0); get('graph-x-0'); get('graph-x-' + metal.max); get('graph-y-0'); get('graph-y-' + metal.maxOxygen);
+          for (const token of ['el:metal', 'el:oxygen', 'el:oxide', 'label:masses']) {
+            assert.deepEqual(explain.resolve(token, current, result).items.map(item => item.ref.key), ['masses']);
+          }
+        } else if (id === 'chem-decompose') {
+          assert.equal(rows.filter(row => row.startsWith('モデル:')).length, m.model === 'show' ? 1 : 0);
+          if (m.model === 'show') {
+            assert.ok(rows.includes('モデル: 水分子 2 個 → 水素分子 2 個 ＋ 酸素分子 1 個'));
+            assert.deepEqual(explain.resolve('model', current, result).items.map(item => item.ref.key), ['model']);
+          }
+          assert.ok(!p.rectangles.some(r => r.key === 'model-frame')); assert.ok(!result.marks.some(mark => mark.key.startsWith('legend-')));
+          assert.ok(rows.includes('左の電極: 陰極（−）／右の電極: 陽極（＋）'));
+          assert.ok(get('timer-current').bottom < get('timer-min').top);
+          assert.ok(get('timer-current').bottom < get('timer-max').top);
+          assert.ok(Math.abs((get('timer-current').left + get('timer-current').right) / 2 - p.handle.x) < 1e-7);
+          const power = p.rectangles.find(r => r.key === 'power'), name = get('power');
+          assert.ok(Math.abs((name.left + name.right) / 2 - power.x - power.width / 2) < 1e-7);
+          assert.ok((name.top - power.y - power.height) / unit >= 4 && (name.top - power.y - power.height) / unit <= 24);
+          for (const key of ['hydrogen', 'oxygen']) {
+            const box = get(key), water = p.rectangles.find(r => r.key === key + '-water');
+            assert.ok(Math.abs((box.left + box.right) / 2 - water.x - water.width / 2) < 1e-7);
+            assert.ok((29 * unit - box.bottom) / unit <= 24);
+          }
+        } else {
+          assert.ok(rows.includes('まぜるもの: ' + (m.reaction === 'exo' ? '鉄粉・活性炭 ＋ 食塩水' : '塩化アンモニウム ＋ 水酸化バリウム')));
+          assert.ok(!p.polylines.some(l => l.key === 'beaker')); get('graph-x-0'); get('graph-x-10'); get('graph-y-0'); get('graph-y-80');
+          assert.deepEqual(explain.resolve('el:beaker', current, result).items.map(item => item.ref.key), ['mixture']);
+          for (const a of result.marks.filter(mark => mark.key.startsWith('thermometer-scale-'))) for (const b of result.marks.filter(mark => mark.key.startsWith('graph-y-'))) {
+            assert.ok((get(b.key).left - get(a.key).right) / unit >= 12);
+          }
+          const temperature = get('heat-temperature'), bulb = p.points.find(p => p.key === 'thermometer-bulb');
+          assert.ok(Math.abs((temperature.left + temperature.right) / 2 - bulb.x) < 1e-7);
+          assert.ok((temperature.top - bulb.y - bulb.radius) / unit <= 24);
+        }
+      } else if (id !== 'chem-equation') {
+        assert.ok(id === 'chem-mass' ? p.rectangles.some(r => r.key === 'metal') : id === 'chem-heat' ? p.polylines.some(l => l.key === 'beaker') : current.options.model === 'hide' || p.rectangles.some(r => r.key === 'model-frame'));
+      }
+      const segments = p.lines.map(l => ({ ...l, a: l.from, b: l.to })).concat(p.polylines.flatMap(l => l.points.slice(1).map((b, i) => ({ ...l, a: l.points[i], b }))));
+      for (const [i, box] of boxes.entries()) {
+        const key = texts[i].attributes['data-matter-text'], context = id + '/' + width + '/' + key;
+        assert.ok(Number(texts[i].attributes['font-size']) / unit >= 16 - 1e-8, context);
+        assert.ok(Math.min(box.left, 600 - box.right, box.top, 420 - box.bottom) / unit >= 4 - 1e-8, context);
+        for (const other of boxes.slice(i + 1)) assert.ok(Math.hypot(Math.max(0, box.left - other.right, other.left - box.right), Math.max(0, box.top - other.bottom, other.top - box.bottom)) / unit >= 4 - 1e-8, context);
+        for (const l of segments) assert.equal(crossesLine(box, { x1: l.a.x, y1: l.a.y, x2: l.b.x, y2: l.b.y }, (l.width / 2 + 2) * unit), false, context + '/' + l.key);
+        assertCirclesClear(box, [...p.points.map(p => ({ ...p, r: p.radius })), ...view.forceHandles(scene.handles(current), result, size).map(h => ({ ...h, r: p.narrow ? size.knobRadius : size.hitRadius }))]);
+        for (const frame of [...p.rectangles, ...p.vessels]) {
+          if (p.labels[key].inside?.includes(frame.key)) {
+            assert.ok(box.left >= frame.x && box.right <= frame.x + frame.width && box.top >= frame.y && box.bottom <= frame.y + frame.height, context);
+          } else assert.equal(overlap(box, { left: frame.x - unit, right: frame.x + frame.width + unit, top: frame.y - unit, bottom: frame.y + frame.height + unit }), false, context + '/' + frame.key);
+        }
+      }
+      for (const mark of result.marks) {
+        const matches = texts.filter(el => el.attributes['data-matter-text'] === mark.key).concat(below.filter(el => el.attributes['data-matter-below'] === mark.key || ['graph-x', 'graph-y'].includes(mark.key) && el.attributes['data-matter-below'] === 'axes'));
+        assert.equal(matches.length, 1, mark.key); assert.ok(matches[0].textContent.includes(mark.text), mark.key);
+      }
+      for (const el of [...texts, ...below]) {
+        const chunks = el.children.filter(c => c.tagName === 'tspan' || c.tagName === 'span').map(c => c.textContent);
+        for (const token of el.textContent.match(/\d+(?:\.\d+)? (?:cm³|g|℃|個|分)/g) || []) assert.ok(!chunks.length || chunks.some(c => c.includes(token)), token);
+        if (el.attributes['data-matter-below']) {
+          assert.notEqual(el.style.whiteSpace, 'nowrap');
+          for (const chunk of chunks) assert.ok(view.pictureTextWidth(chunk, 16) <= width - 8, chunk);
+        }
+      }
+      for (const el of elements(ui, el => el.attributes['data-atom-symbol'])) {
+        assert.ok(Number(el.attributes['font-size']) / unit >= 16);
+        assert.ok(p.points.some(p => p.key === el.attributes['data-atom-symbol'] && p.symbol === el.textContent));
+      }
+      ui.mutations.length = 0;
+    }
+    renderer.destroy();
+  });
+}
+
+function chemSnapshot(ui) {
+  return elements(ui, el => el.attributes['data-matter'] || el.attributes['data-matter-text'] || el.attributes['data-matter-below'] || el.attributes['data-atom-symbol'] || el.className === 'seg-name')
+    .map(el => ({ tag: el.tagName, text: el.textContent, attrs: { ...el.attributes }, children: el.children.map(c => ({ text: c.textContent, attrs: { ...c.attributes } })) }));
+}
+function pressChem(ui, key, value) {
+  const b = boards.get(ui.current().kind); b.scene = ui.current();
+  const c = b.controls.find(c => c.key === key), choice = c.choices.find(c => c.value === value);
+  const group = ui.find(el => el.className === 'seg' && el.attributes['aria-label'] === c.label);
+  group.children.find(el => el.tagName === 'button' && el.textContent.replace(/^✓ /, '') === choice.label).dispatch('click');
+  assert.equal(ui.current().options[key], value);
+}
+for (const width of [279, 335, 419, 700]) for (const id of chemIds) test(`化学切替: ${id} ${width}px 同じ画面で全配置へ移っても新規画面と一致`, () => {
+  const ui = openBio(id, width);
+  for (const current of chemVariants(id)) {
+    Object.entries(current.options).forEach(([key, value]) => pressChem(ui, key, value));
+    const field = id === 'chem-mass' ? 'massTenths' : 'minutes';
+    if (id !== 'chem-equation') {
+      for (let i = 0; i < 15 && ui.current().elements[0][field] !== current.elements[0][field]; i++) {
+        ui.find(el => el.attributes['data-handle']).dispatch('keydown', { key: ui.current().elements[0][field] < current.elements[0][field] ? 'ArrowRight' : 'ArrowLeft' });
+      }
+      assert.equal(ui.current().elements[0][field], current.elements[0][field]);
+    }
+    const fresh = openBio(id, width, ui.current());
+    assert.deepEqual(chemSnapshot(ui), chemSnapshot(fresh));
+    assert.equal(ui.find(el => el.className === 'readout').textContent, boards.readout(id, scene.trace(ui.current()).measures, ui.current()).map(r => r.text).join(''));
+    ui.mutations.length = 0;
+  }
+});
+
+test('化学操作: 金属切替・もどすで選択金属の初期質量と点1つ、係数と時間は反応切替で保持', () => {
+  const ui = openBio('chem-mass');
+  for (const metal of ['magnesium', 'copper']) {
+    pressChem(ui, 'metal', metal); const n = metal === 'copper' ? 12 : 9;
+    assert.deepEqual(ui.current().elements[0].tried, [n]);
+    ui.find(el => el.attributes['data-handle']).dispatch('keydown', { key: 'ArrowRight' });
+    assert.equal(ui.current().elements[0].tried.length, 2);
+    ui.button('はじめの配置にもどす').dispatch('click');
+    assert.equal(ui.current().options.metal, metal); assert.deepEqual(ui.current().elements[0].tried, [n]); assert.equal(ui.current().elements[0].massTenths, n);
+  }
+  const eq = openBio('chem-equation'); pressChem(eq, 'a', 4); pressChem(eq, 'reaction', 'electrolysis');
+  assert.equal(eq.current().options.a, 4);
+  assert.deepEqual(elements(eq, el => el.className === 'seg-name').map(el => el.textContent), ['H₂O の数', 'H₂ の数', 'O₂ の数', '反応']);
+  const heat = openBio('chem-heat'); heat.find(el => el.attributes['data-handle']).dispatch('keydown', { key: 'ArrowRight' }); pressChem(heat, 'reaction', 'endo');
+  assert.equal(heat.current().elements[0].minutes, 5);
+});
+
+for (const width of [279, 335, 419]) for (const id of chemIds.slice(1)) test(`化学操作: ${id} ${width}px 全配置のキーとポインターの端・NaN・無効方向`, () => {
+  const ui = screen('', width), b = boards.get(id), renderer = ui.api.boardView.create(ui.host, b), svg = ui.find(el => el.tagName === 'svg');
+  for (const current of chemVariants(id)) {
+    const result = scene.trace(current, { widthPx: width });
+    const h = view.forceHandles(scene.handles(current), result, view.sizes(width))[0];
+    for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown']) {
+      renderer.setScene(current); ui.find(el => el.attributes['data-handle']).dispatch('keydown', { key });
+      assert.deepEqual(b.scene, scene.stepHandle(current, h.elementId, h.handle, key));
+    }
+    const rail = result.matter.control || result.matter.graph;
+    for (const p of [{ x: -1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: NaN, y: 0 }, { x: 0, y: NaN }, h,
+      ...Array.from({ length: 11 }, (_, i) => ({ x: rail.x + i / 10 * rail.width, y: h.y }))]) {
+      renderer.setScene(current);
+      ui.find(el => el.attributes['data-handle']).dispatch('pointerdown', { pointerId: 7, clientX: 20 + h.x * width / 600, clientY: 40 + h.y * width / 600 });
+      svg.dispatch('pointermove', { pointerId: 7, clientX: 20 + p.x * width / 600, clientY: 40 + p.y * width / 600 }); svg.dispatch('pointerup', { pointerId: 7 });
+      const source = result.matter.control || result.matter.graph;
+      const target = require('../js/config.js').chem.layout[id === 'chem-mass' ? 'mass' : id === 'chem-decompose' ? 'timer' : 'heat'];
+      const mapped = { x: target.x + (p.x - source.x) / source.width * target.width, y: p.y };
+      assert.deepEqual(b.scene, scene.moveElement(current, h.elementId, h.handle, mapped));
+    }
+    ui.mutations.length = 0;
+  }
+  renderer.destroy();
+});
+
+for (const id of chemIds.slice(1)) test(`化学幅変更: ${id} 全配置・往復・説明の時間割が元の幅でも新規表示と一致`, () => {
+  const ui = screen('', 700), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
+  for (const current of chemVariants(id)) {
+    renderer.setState(null); renderer.setScene(current);
+    for (const width of [279, 700, 335, 420, 419, 1100]) {
+      ui.resize(width);
+      const fresh = screen('', width), other = fresh.api.boardView.create(fresh.host, { ...boards.get(id), scene: current });
+      assert.deepEqual(chemSnapshot(ui), chemSnapshot(fresh)); other.destroy();
+      ui.mutations.length = 0;
+    }
+  }
+  const snapshot = () => visibleElements(ui, el => el.attributes['data-matter'] || el.attributes['data-matter-text'] || el.attributes['data-matter-below'])
+    .map(el => { const attrs = { ...el.attributes }; delete attrs.display; return { tag: el.tagName, text: el.textContent, attrs }; });
+  renderer.setScene(boards.get(id).scene);
+  for (const sourceWidth of [279, 700]) {
+    const result = scene.trace(board.scene, { widthPx: sourceWidth });
+    const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, result, scene.handles(board.scene));
+    for (const width of [279, 700, 335, 420, 419]) {
+      ui.resize(width);
+      for (const step of timeline.steps) for (const time of [0, step.duration / 2, step.duration])
+        renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time);
+      renderer.setState(explain.finalState(timeline), timeline.total); const final = snapshot();
+      renderer.setState(null); assert.deepEqual(snapshot(), final, sourceWidth + ' → ' + width);
+      ui.mutations.length = 0;
+    }
+  }
+  renderer.destroy();
+});
+
+for (const id of chemIds) for (const width of id === 'chem-equation' ? [279, 335, 419, 599, 600, 700, 1100] : [279, 335, 419, 700]) for (const teacher of scripts.TEACHERS) {
+  test(`化学説明: ${id} ${width}px 先生${teacher.id} 幅なし時間割の全手16msで例外・NaNなし、最後は操作画面と一致`, () => {
+    const { ui, board, renderer } = animationBoard(id, width), result = scene.trace(board.scene);
+    const displayed = scene.trace(board.scene, { widthPx: width });
+    const steps = require('../content/scripts-chem2.js').BOARDS[id];
+    for (const step of steps) for (const token of step.draw) {
+      assert.ok(explain.resolve(token, board.scene, result, scene.handles(board.scene)).items.length, token);
+      assert.ok(explain.resolve(token, board.scene, displayed, scene.handles(board.scene)).items.length, width + '/' + token);
+    }
+    const timeline = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene), {
+      clipSeconds: require('../content/voice-chem2.js').CLIPS[id][teacher.id].map(c => c[1]),
+    });
+    for (const step of timeline.steps) for (let time = 0; time <= step.duration; time += 16) {
+      renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time);
+      const pen = ui.find(el => el.attributes.class === 'pen');
+      if (pen.hasAttribute('transform')) assert.ok(penTip(ui).every(Number.isFinite));
+      for (const change of ui.mutations) if (change.method === 'setAttribute') assert.doesNotMatch(change.element.attributes[change.key] || '', /NaN|Infinity|undefined/);
+      ui.mutations.length = 0;
+    }
+    const shownLabel = key => {
+      const el = ui.find(el => el.attributes['data-matter-text'] === key || el.attributes['data-matter-below'] === key);
+      assert.ok(el && visible(el) && !el.hidden && !el.parent.hidden, id + '/' + width + '/' + key);
+      assert.notEqual(el.attributes.opacity, '0'); return el;
+    };
+    if (id === 'chem-equation' && width < 600) {
+      const table = timeline.steps.find(step => step.parts.some(part => part.token === 'table'));
+      renderer.setState(explain.stateAt(timeline, table.index, table.duration), table.start + table.duration);
+      for (const key of ['row-H', 'row-O', 'result', 'legend-H', 'legend-O']) shownLabel(key);
+      const mismatch = timeline.steps.find(step => step.parts.some(part => part.token === 'point:mismatch'));
+      const part = mismatch.parts.find(part => part.token === 'point:mismatch'), time = part.start + part.duration / 2;
+      renderer.setState(explain.stateAt(timeline, mismatch.index, time), mismatch.start + time);
+      const row = shownLabel('row-O');
+      assert.match(row.textContent, /左 2 個・右 1 個.*合わない/);
+      assert.ok(pointHighlights(ui).some(el => el.parent === row));
+      assert.ok(!pointHighlights(ui).some(el => el.parent === shownLabel('row-H')));
+    } else if (width < 420) {
+      const [token, key] = { 'chem-mass': ['label:masses', 'masses'], 'chem-decompose': ['model', 'model'],
+        'chem-heat': ['el:beaker', 'mixture'] }[id];
+      const step = timeline.steps.find(step => step.parts.some(part => part.token === token));
+      renderer.setState(explain.stateAt(timeline, step.index, step.duration), step.start + step.duration);
+      shownLabel(key);
+    }
+    const snapshot = () => visibleElements(ui, el => el.attributes['data-matter'] || el.attributes['data-matter-text'] || el.attributes['data-matter-below'] || el.attributes['data-atom-symbol']).map(el => {
+      const attrs = { ...el.attributes }; delete attrs.display; return { tag: el.tagName, text: el.textContent, attrs };
+    });
+    renderer.setState(explain.finalState(timeline), timeline.total); const final = snapshot();
+    renderer.setState(null); assert.deepEqual(snapshot(), final); renderer.destroy();
+  });
+}
+
+for (const id of chemIds) for (const teacher of scripts.TEACHERS) test(`化学説明の途中で幅変更: ${id} 先生${teacher.id} 広い幅とせまい幅を往復しても新規表示と一致`, () => {
+  const { ui, board, renderer } = animationBoard(id, 700);
+  const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, scene.trace(board.scene), scene.handles(board.scene), {
+    clipSeconds: require('../content/voice-chem2.js').CLIPS[id][teacher.id].map(c => c[1]),
+  });
+  const snapshot = target => ({ items: chemSnapshot(target),
+    rows: elements(target, el => el.attributes['data-matter-below']).map(el => ({ key: el.attributes['data-matter-below'], hidden: el.hidden })),
+    highlights: pointHighlights(target).map(el => ({ tag: el.tagName, attrs: { ...el.attributes }, opacity: el.style.opacity })),
+  });
+  for (const step of timeline.steps) for (const time of [0, step.drawDuration / 2, step.drawDuration]) {
+    const state = explain.stateAt(timeline, step.index, time), now = step.start + time;
+    renderer.setState(state, now);
+    for (const width of [279, 700, 335, 600, 419, 599, 1100]) {
+      ui.resize(width);
+      const fresh = animationBoard(id, width);
+      fresh.renderer.setState(state, now);
+      assert.deepEqual(snapshot(ui), snapshot(fresh.ui), step.index + '/' + time + '/' + width);
+      fresh.renderer.destroy(); ui.mutations.length = 0;
+    }
+  }
+  renderer.destroy();
+});

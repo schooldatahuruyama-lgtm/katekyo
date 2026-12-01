@@ -186,5 +186,5 @@ test('全配置の図形は600×420内、文字はmarksにもあり、他単元�
     f.lines.forEach(l => { inside(l.from); inside(l.to); }); f.polylines.forEach(l => l.points.forEach(inside)); f.points.forEach(inside);
     assert.deepEqual(Object.values(f.labels), r.marks); r.marks.forEach(inside);
   }
-  for (const b of boards.list().filter(b => b.unit !== 'matter1' && b.id !== 'earth-quake')) assert.equal(scene.trace(boards.get(b.id).scene).matter, null);
+  for (const b of boards.list().filter(b => b.unit !== 'matter1' && b.unit !== 'chem2' && b.id !== 'earth-quake')) assert.equal(scene.trace(boards.get(b.id).scene).matter, null);
 });

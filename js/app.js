@@ -26,8 +26,10 @@
   const scriptsMatter1 = node ? require('../content/scripts-matter1.js') : root.Hikari.scriptsMatter1;
   const voiceDataMatter1 = node ? require('../content/voice-matter1.js') : root.Hikari.voiceDataMatter1;
   const scriptsEarth1 = node ? require('../content/scripts-earth1.js') : root.Hikari.scriptsEarth1;
+  const scriptsChem2 = node ? require('../content/scripts-chem2.js') : root.Hikari.scriptsChem2;
+  const voiceDataChem2 = node ? require('../content/voice-chem2.js') : root.Hikari.voiceDataChem2;
   const voiceDataEarth1 = node ? require('../content/voice-earth1.js') : root.Hikari.voiceDataEarth1;
-  const content = { earth1: { scripts: scriptsEarth1, voiceData: voiceDataEarth1 }, matter1: { scripts: scriptsMatter1, voiceData: voiceDataMatter1 }, light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
+  const content = { chem2: { scripts: scriptsChem2, voiceData: voiceDataChem2 }, earth1: { scripts: scriptsEarth1, voiceData: voiceDataEarth1 }, matter1: { scripts: scriptsMatter1, voiceData: voiceDataMatter1 }, light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
     force: { scripts: scriptsForce, voiceData: voiceDataForce }, bio1: { scripts: scriptsBio1, voiceData: voiceDataBio1 },
     bio2: { scripts: scriptsBio2, voiceData: voiceDataBio2 }, life3: { scripts: scriptsLife3, voiceData: voiceDataLife3 }, eco3: { scripts: scriptsEco3, voiceData: voiceDataEco3 } };
   const explain = node ? require('./explain.js') : root.Hikari.explain;
@@ -59,6 +61,10 @@
     'sound-string': '白い丸で、ことじとはじく強さを動かせるよ。下の切り替えもためそう。',
     'sound-speed': '白い丸で、見る人の位置を変えられるよ。',
     'earth-quake': '右の白い丸を上下に引くと、震源からの距離を変えられるよ。',
+    'chem-equation': '下のボタンで、化学式の前の数（係数）と反応を変えられるよ。',
+    'chem-mass': 'グラフの白い丸を左右に引くと、金属の質量を変えられるよ。金属を切り替えると、質量ははじめの値にもどり、ためした点も消えるよ。',
+    'chem-decompose': '右上の白い丸を左右に引くと、電流を流した時間を変えられるよ。モデルの小さい丸は水素原子、大きい丸は酸素原子。',
+    'chem-heat': 'グラフの白い丸を左右に引くと、時間を変えられるよ。下の切り替えで反応を変えよう。',
     'earth-volcano': '下のボタンで、マグマのねばりけと、岩石の種類を切り替えられるよ。',
     'earth-strata': '下のボタンで、粒と、見るものを切り替えられるよ。',
     'matter-density': '白い丸を左右に引くと体積が、下のボタンで物質が変えられるよ。',
@@ -225,7 +231,10 @@
       const controls = element('div', 'controls', undefined, after);
       controls.hidden = true;
       element('div', 'ask', '先生への質問は準備中です（今は使えません）', after);
-      button('reset', 'はじめの配置にもどす', after, () => view.setScene(boards.get(board.id).scene));
+      button('reset', 'はじめの配置にもどす', after, () => {
+        const initial = boards.get(board.id).scene;
+        view.setScene(board.id === 'chem-mass' ? scene.setOption(initial, 'metal', board.scene?.options?.metal) : initial);
+      });
       const replay = button('btn replay', '▶ もう一度、説明を見る', panel, restart);
       const startScreen = element('div', 'start', undefined, paper);
       element('p', '', 'だれに教えてもらう？', startScreen);
@@ -481,7 +490,7 @@
       function updateReadoutVisibility() {
         const angleStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
         const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-        const forceToken = { 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
+        const forceToken = { 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
         const first = (board.id.startsWith('bio-') || board.id.startsWith('life-') || board.id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) :
           angleStep >= 0 ? angleStep : labelStep >= 0 ? labelStep : steps.length - 1;
         const hidden = invalidScene || mode === 'start' || (mode === 'explain' && stepIndex < first);
@@ -530,7 +539,10 @@
           group.setAttribute('role', 'group');
           group.setAttribute('aria-label', control.label || { direction: '光の進む向き', medium: '物質', thickness: '弦の太さ', tension: '弦の張り',
             weights: 'おもりの数', spring: 'ばね', line: '2 つの力' }[control.key]);
-          if (control.label) element('span', 'seg-name', group.getAttribute('aria-label'), group);
+          if (control.label) {
+            controlNodes.set(control.key + ':group', group);
+            controlNodes.set(control.key + ':label', element('span', 'seg-name', group.getAttribute('aria-label'), group));
+          }
           if ((board.id.startsWith('bio-') || board.id.startsWith('life-') || board.id.startsWith('eco-'))) {
             const reason = element('span', 'seg-reason', '', group);
             reason.id = board.id + '-' + control.key + '-reason';
@@ -542,6 +554,10 @@
           });
         });
         currentControls.forEach(control => {
+          const name = controlNodes.get(control.key + ':label');
+          if (name && name.textContent !== control.label) {
+            name.textContent = control.label; controlNodes.get(control.key + ':group').setAttribute('aria-label', control.label);
+          }
           const reason = controlNodes.get(control.key + ':reason');
           if (reason) { reason.textContent = control.reason; reason.hidden = !control.reason; }
           control.choices.forEach(choice => {
