@@ -7,6 +7,7 @@
   const force = typeof module === 'object' && module.exports ? require('./force.js') : root.Hikari.force;
   const matter = typeof module === 'object' && module.exports ? require('./matter.js') : root.Hikari.matter;
   const S = config.sound;
+  const elec = typeof module === 'object' && module.exports ? require('./elec.js') : root.Hikari.elec;
   const chem = typeof module === 'object' && module.exports ? require('./chem.js') : root.Hikari.chem;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const UNITS = [
@@ -18,6 +19,7 @@
     { id: 'matter1', title: '中 1 身のまわりの物質', teacher: 'E', boards: ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state'] },
     { id: 'earth1', title: '中 1 大地の成り立ちと変化', teacher: 'E', boards: ['earth-quake', 'earth-volcano', 'earth-strata'] },
     { id: 'chem2', title: '中 2 化学変化と原子・分子', teacher: 'E', boards: ['chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat'] },
+    { id: 'elec2', title: '中 2 電流とその利用', teacher: 'E', boards: ['elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet'] },
     { id: 'bio2', title: '中 2 生物の体のつくりとはたらき', teacher: 'E', boards: ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex'] },
     { id: 'life3', title: '中 3 生命の連続性', teacher: 'E', boards: ['life-division', 'life-reproduction', 'life-heredity', 'life-generations'] },
     { id: 'eco3', title: '中 3 自然と人間', teacher: 'E', boards: ['eco-pyramid', 'eco-carbon'] },
@@ -442,6 +444,42 @@
   );
 
   data.push(
+    { id: 'elec-ohm', title: 'オームの法則', question: '電圧を大きくすると、電流はどうなる？', heading: '電圧と電流の関係をしらべよう',
+      intro: '抵抗に加える電圧を変えて、流れる電流をしらべましょう。電流は、電圧 ÷ 抵抗で求められます。',
+      scene: {id: 'elec-ohm-basic',kind: 'elec-ohm',elements: [{id: 'source',type: 'source',volts: 3,tried: [3]}],options: {resistor: '10'}},
+      controls: [{key: 'resistor',label: '抵抗',choices: [{value: '10',label: '10 Ω'},{value: '20',label: '20 Ω'},{value: '40',label: '40 Ω'}]}],
+      prompts: [
+        {id: 'ohm-1',text: '10 Ω のまま電圧を 6 V にして、電流を 0.6 A にしてみよう。',when: {all: [{measure: 'resistor',op: 'is',value: '10'},{measure: 'volts',op: 'is',value: 6}]}},
+        {id: 'ohm-2',text: '抵抗を 20 Ω に替えて、電流を 0.3 A にしてみよう（電圧は何 V？）。',when: {all: [{measure: 'resistor',op: 'is',value: '20'},{measure: 'volts',op: 'is',value: 6}]}},
+        {id: 'ohm-3',text: '抵抗を 40 Ω に替えて、電流を 0.1 A にしてみよう。',when: {all: [{measure: 'resistor',op: 'is',value: '40'},{measure: 'volts',op: 'is',value: 4}]}}
+      ] },
+    { id: 'elec-circuit', title: '直列回路と並列回路', question: '直列と並列で、電流と電圧はどうちがう？', heading: '電流と電圧のきまりをくらべよう',
+      intro: '2 つの抵抗を、直列と並列でつなぎます。それぞれの抵抗の電流と電圧をくらべましょう。',
+      scene: {id: 'elec-circuit-basic',kind: 'elec-circuit',elements: [{id: 'circuit',type: 'circuit'}],options: {connection: 'series',order: 'a10'}},
+      controls: [{key: 'connection',label: 'つなぎ方',choices: [{value: 'series',label: '直列'},{value: 'parallel',label: '並列'}]},{key: 'order',label: '抵抗のならび',choices: [{value: 'a10',label: 'A 10 Ω・B 20 Ω'},{value: 'a20',label: 'A 20 Ω・B 10 Ω'}]}],
+      prompts: [
+        {id: 'circuit-1',text: '並列に切り替えて、全体の電流を 0.9 A にしてみよう。',when: {all: [{measure: 'connection',op: 'is',value: 'parallel'}]}},
+        {id: 'circuit-2',text: '直列で抵抗を入れ替えて、抵抗 A の電圧を 4 V にしてみよう。',when: {all: [{measure: 'connection',op: 'is',value: 'series'},{measure: 'order',op: 'is',value: 'a20'}]}},
+        {id: 'circuit-3',text: '並列で、抵抗 A に流れる電流を 0.3 A にしてみよう。',when: {all: [{measure: 'connection',op: 'is',value: 'parallel'},{measure: 'order',op: 'is',value: 'a20'}]}}
+      ] },
+    { id: 'elec-power', title: '電力と発熱', question: '電力が大きいと、水の温度はどうなる？', heading: '電力と水の温度の上がり方をしらべよう',
+      intro: '水の中の電熱線に電流を流すと、熱が出て水の温度が上がります。電力と時間を変えて、熱量と温度の上がり方をしらべましょう。',
+      scene: {id: 'elec-power-basic',kind: 'elec-power',elements: [{id: 'timer',type: 'timer',minutes: 3}],options: {heater: '6'}},
+      controls: [{key: 'heater',label: '電熱線',choices: [{value: '6',label: '6 W'},{value: '9',label: '9 W'},{value: '18',label: '18 W'}]}],
+      prompts: [
+        {id: 'power-1',text: '6 W のまま時間を 5 分にして、熱量を 1800 J にしてみよう。',when: {all: [{measure: 'heater',op: 'is',value: '6'},{measure: 'minutes',op: 'is',value: 5}]}},
+        {id: 'power-2',text: '18 W に替えて、熱量が 1080 J になる時間をさがそう。',when: {all: [{measure: 'heater',op: 'is',value: '18'},{measure: 'minutes',op: 'is',value: 1}]}},
+        {id: 'power-3',text: '9 W に替えて、水の上昇温度を 6.0 ℃ にしてみよう。',when: {all: [{measure: 'heater',op: 'is',value: '9'},{measure: 'minutes',op: 'is',value: 5}]}}
+      ] },
+    { id: 'elec-magnet', title: '電流と磁界', question: '電流が磁界から受ける力の向きは、何で決まる？', heading: '電流が磁界から受ける力の向きをしらべよう',
+      intro: '磁石の間の導線に電流を流すと、導線は力を受けます。電流の向きと磁石の向きを変えて、力の向きをしらべましょう。',
+      scene: {id: 'elec-magnet-basic',kind: 'elec-magnet',elements: [{id: 'wire',type: 'wire'}],options: {current: 'in',magnet: 'n-up',amps: '1'}},
+      controls: [{key: 'current',label: '電流の向き',choices: [{value: 'in',label: '手前→奥'},{value: 'out',label: '奥→手前'}]},{key: 'magnet',label: '磁石の向き',choices: [{value: 'n-up',label: 'N 極が上'},{value: 's-up',label: 'S 極が上'}]},{key: 'amps',label: '電流の大きさ',choices: [{value: '1',label: '1 A'},{value: '2',label: '2 A'}]}],
+      prompts: [
+        {id: 'magnet-1',text: '電流の向きだけを逆にして、力の向きを右にしてみよう。',when: {all: [{measure: 'current',op: 'is',value: 'out'},{measure: 'magnet',op: 'is',value: 'n-up'}]}},
+        {id: 'magnet-2',text: '電流と磁石の向きを両方逆にして、力の向きが左にもどることをたしかめよう。',when: {all: [{measure: 'current',op: 'is',value: 'out'},{measure: 'magnet',op: 'is',value: 's-up'}]}},
+        {id: 'magnet-3',text: '電流を 2 A にして、力の矢印が 2 倍の長さになることをたしかめよう。',when: {all: [{measure: 'amps',op: 'is',value: '2'}]}}
+      ] },
     { id: 'chem-equation', title: '化学反応式', question: '化学反応式の数は、どう合わせる？', heading: '左と右で、原子の数を合わせよう',
       intro: '化学変化の前と後で、原子の種類と数は変わりません。化学式の前の数（係数）を変えて、左と右の原子の数を合わせましょう。',
       scene: { id: 'chem-equation-basic', kind: 'chem-equation', elements: [{ id: 'equation', type: 'equation' }], options: { reaction: 'water', a: 1, b: 1, c: 1 } }, controls: [],
@@ -528,6 +566,11 @@
     const original = data.find(board => board.id === id);
     if (!original) return null;
     const board = JSON.parse(JSON.stringify(original));
+    if (id.startsWith('elec-')) {
+      const choices = board.controls;
+      Object.defineProperty(board, 'controls', { enumerable: true, configurable: true,
+        get() { return scene.validateScene(board.scene).length || board.scene.kind !== id ? [] : choices; } });
+    }
     if (picture.isKind(id)) Object.defineProperty(board, 'controls', {
       enumerable: true, configurable: true, get() {
         return scene.validateScene(board.scene).length || board.scene.kind !== id ? [] : picture.controls(id, board.scene.options);
@@ -600,6 +643,22 @@
       if (!Number.isFinite(value) || !Number.isFinite(base) || base <= 0) return null;
       const result = value / base;
       return Number.isFinite(result) ? result : null;
+    }
+    if (id.startsWith('elec-')) {
+      const m = measures, expected = id === 'elec-ohm' ? elec.ohm(m.resistor, m.volts, m.tried) : id === 'elec-circuit' ?
+        elec.circuit(m.connection, m.order) : id === 'elec-power' ? elec.power(m.heater, m.minutes) : elec.magnet(m.current, m.magnet, m.amps);
+      if (!expected || Object.keys(expected).some(key => JSON.stringify(expected[key]) !== JSON.stringify(m[key]))) return [];
+      if (id === 'elec-ohm') {
+        text('電圧 ' + m.volts + ' V'); text('電流 ' + elec.ampsText(m.milliAmps) + ' A（' + m.milliAmps + ' mA）'); text('抵抗 ' + m.resistor + ' Ω');
+      } else if (id === 'elec-circuit') {
+        text('全体の電圧 6 V'); text('全体の電流 ' + elec.ampsText(m.totalMilli) + ' A'); text('全体の抵抗 ' + m.totalOhmsText);
+      } else if (id === 'elec-power') {
+        text('電力 ' + m.heater + ' W'); text('熱量 ' + m.joules + ' J'); text('水の上昇温度 ' + elec.tenthsText(m.riseTenths) + ' ℃（暫定）');
+      } else {
+        text('電流の向き ' + (m.current === 'in' ? '手前→奥' : '奥→手前')); text('磁界の向き ' + (m.field === 'down' ? '上→下' : '下→上'));
+        text('力の向き ' + (m.force === 'left' ? '左' : '右')); text('電流の大きさ ' + m.amps + ' A');
+      }
+      return lines;
     }
     if (id.startsWith('chem-')) {
       const m = measures, expected = id === 'chem-equation' ? chem.equation(m.reaction, m.a, m.b, m.c) : id === 'chem-mass' ?

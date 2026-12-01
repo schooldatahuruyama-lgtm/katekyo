@@ -25,7 +25,7 @@
 
   // せまい化学のつまみを表示位置へ移す。力のつまみは矢じりの先へ離す。
   function forceHandles(handles, result, size) {
-    if (result.matter?.narrow) return handles.map(handle => ({ ...handle, x: result.matter.handle.x, y: result.matter.handle.y }));
+    if (result.matter?.handle) return handles.map(handle => ({ ...handle, x: result.matter.handle.x, y: result.matter.handle.y }));
     if (!result.force) return handles;
     return handles.map(handle => {
       const vector = result.force.arrow || result.force.pulls?.[handle.elementId];
@@ -144,6 +144,11 @@
     }
     return points[points.length - 1];
   }
+  // 数と単位だけを一続きに保ち、それ以外の文はブラウザで折り返す。
+  const unitTextPattern = /([−+\-]?\d+(?:\.\d+)?\s*(?:cm³|mA|A|V|Ω|W|J|g|℃|%|秒|分|個))/gu;
+  function unitTextChunks(text) { return text.split(unitTextPattern).filter(Boolean); }
+  function isUnitText(text) { return text.match(unitTextPattern)?.[0] === text; }
+
   function pictureTextChunks(text) {
     const chunks = [];
     let start = 0;
@@ -440,7 +445,7 @@
   }
 
   const api = { sizes, forceHandles, angleValue, angleLabel, markBox, labelBox, placeLabels, arrowAt, toBoardPoint, ease, easeOut,
-    pictureTextWidth, pictureTextChunks, wrapPictureText, pictureLeader, matterTextLines, polylinePoint };
+    pictureTextWidth, pictureTextChunks, unitTextChunks, isUnitText, wrapPictureText, pictureLeader, matterTextLines, polylinePoint };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Hikari = Object.assign(root.Hikari || {}, { viewMath: api });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
