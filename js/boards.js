@@ -7,6 +7,7 @@
   const force = typeof module === 'object' && module.exports ? require('./force.js') : root.Hikari.force;
   const matter = typeof module === 'object' && module.exports ? require('./matter.js') : root.Hikari.matter;
   const motion = typeof module === 'object' && module.exports ? require('./motion.js') : root.Hikari.motion;
+  const space = typeof module === 'object' && module.exports ? require('./space.js') : root.Hikari.space;
   const S = config.sound;
   const elec = typeof module === 'object' && module.exports ? require('./elec.js') : root.Hikari.elec;
   const ion = typeof module === 'object' && module.exports ? require('./ion.js') : root.Hikari.ion;
@@ -28,6 +29,7 @@
     { id: 'ion3', title: '中 3 化学変化とイオン', teacher: 'E', boards: ['ion-atom', 'ion-electrolysis', 'ion-neutral', 'ion-battery'] },
     { id: 'life3', title: '中 3 生命の連続性', teacher: 'E', boards: ['life-division', 'life-reproduction', 'life-heredity', 'life-generations'] },
     { id: 'motion3', title: '中 3 運動とエネルギー', teacher: 'E', boards: ['motion-compose', 'motion-slope', 'motion-work', 'motion-energy'] },
+    { id: 'space3', title: '中 3 地球と宇宙', teacher: 'E', boards: ['space-sun', 'space-stars', 'space-moon', 'space-venus'] },
     { id: 'eco3', title: '中 3 自然と人間', teacher: 'E', boards: ['eco-pyramid', 'eco-carbon'] },
   ];
 
@@ -40,6 +42,40 @@
   }
 
   const data = [
+    {
+      id: 'space-sun', title: '太陽の動きと季節', question: '夏と冬で、太陽の通り道はどうちがう？', heading: '季節ごとの太陽の通り道をくらべよう',
+      intro: '透明半球の上に、太陽の 1 日の通り道をかきます。季節を切り替えて、通り道と南中高度をくらべましょう。',
+      scene: { id: 'space-sun-basic', kind: 'space-sun', elements: [{ id: 'sun', type: 'sun', hour: 12 }], options: { season: 'spring' } },
+      controls: [{ key: 'season', label: '季節', choices: Object.entries(config.space.seasons).map(([value, data]) => ({ value, label: data[0] })) }],
+      prompts: [prompt('space-sun-1', '夏至にして、南中高度が 78.4° になるのをたしかめよう。', 'season', 'is', 'summer'),
+        prompt('space-sun-2', '冬至にして、南中高度が 31.6° で、日の出が真東より南寄りになるのをたしかめよう。', 'season', 'is', 'winter'),
+        { id: 'space-sun-3', text: '春分で時刻を 18 時にして、太陽が真西にしずむのをたしかめよう。', when: { all: [{ measure: 'season', op: 'is', value: 'spring' }, { measure: 'hour', op: 'is', value: 18 }] } }],
+    },
+    {
+      id: 'space-stars', title: '星の動き', question: '同じ時刻に見える星座は、なぜ季節で変わる？', heading: '地球の位置と見える星座の関係をしらべよう',
+      intro: '地球は、太陽のまわりを 1 年で 1 回まわります。地球の位置と見る時刻を変えて、南に見える星座をしらべましょう。',
+      scene: { id: 'space-stars-basic', kind: 'space-stars', elements: [{ id: 'earth', type: 'earth', month: 6 }], options: { time: 'midnight' } },
+      controls: [{ key: 'time', label: '見る時刻', choices: Object.entries(config.space.times).map(([value, data]) => ({ value, label: data[0] })) }],
+      prompts: [{ id: 'space-stars-1', text: '地球を 12 月の位置に動かして、真夜中に南に見える星座をオリオン座にしよう。', when: { all: [{ measure: 'month', op: 'is', value: 12 }, { measure: 'time', op: 'is', value: 'midnight' }] } },
+        prompt('space-stars-2', '地球を 9 月の位置に動かして、しし座が太陽の方向にあって見えなくなるのをたしかめよう。', 'month', 'is', 9),
+        { id: 'space-stars-3', text: '6 月のまま、見る時刻を「夕方」にして、南に見える星座がしし座になるのをたしかめよう。', when: { all: [{ measure: 'month', op: 'is', value: 6 }, { measure: 'time', op: 'is', value: 'evening' }] } }],
+    },
+    {
+      id: 'space-moon', title: '月の満ち欠け', question: '月の形は、なぜ変わって見える？', heading: '月の位置と見える形の関係をしらべよう',
+      intro: '月は、太陽の光が当たっている半分だけが光っています。月の位置を変えて、地球から見える形をしらべましょう。',
+      scene: { id: 'space-moon-basic', kind: 'space-moon', elements: [{ id: 'moon', type: 'moon', position: 2 }] }, controls: [],
+      prompts: [prompt('space-moon-1', '月を地球の右（太陽と反対の側）に動かして、満月にしよう。', 'position', 'is', 4),
+        prompt('space-moon-2', '月を地球の上に動かして、左半分が光る下弦の月にしよう。', 'position', 'is', 6),
+        prompt('space-moon-3', '月を地球の左（太陽の側）に動かして、新月（見えない）になるのをたしかめよう。', 'position', 'is', 0)],
+    },
+    {
+      id: 'space-venus', title: '金星の見え方', question: '金星は、なぜ真夜中に見えない？', heading: '金星の位置と見える形・時をしらべよう',
+      intro: '金星は、地球より内がわを回っています。金星の位置を変えて、地球から見える形・大きさ・見える時をしらべましょう。',
+      scene: { id: 'space-venus-basic', kind: 'space-venus', elements: [{ id: 'venus', type: 'venus', position: 2 }] }, controls: [],
+      prompts: [{ id: 'space-venus-1', text: '金星を 1 つ（30°）地球に近づけて、「大きく欠けた形・大きい」にしよう。', when: { any: [{ measure: 'position', op: 'is', value: 1 }, { measure: 'position', op: 'is', value: 11 }] } },
+        prompt('space-venus-2', '金星を太陽の右がわに動かして、「明け方、東の空」に見えるようにしよう。', 'when', 'is', '明け方、東の空'),
+        prompt('space-venus-3', '金星を太陽の向こうがわ（地球からいちばん遠い位置）に動かして、「見えない」になるのをたしかめよう。', 'position', 'is', 6)],
+    },
     {
       id: 'straight', title: '直進', heading: '光の道をたどろう',
       question: '光はどう進む？ 影はなぜできる？',
@@ -833,7 +869,7 @@
     const original = data.find(board => board.id === id);
     if (!original) return null;
     const board = JSON.parse(JSON.stringify(original));
-    if (id.startsWith('motion-') || id.startsWith('ion-') || id.startsWith('elec-') || id.startsWith('weather-')) {
+    if (id.startsWith('space-') || id.startsWith('motion-') || id.startsWith('ion-') || id.startsWith('elec-') || id.startsWith('weather-')) {
       const choices = board.controls;
       Object.defineProperty(board, 'controls', { enumerable: true, configurable: true,
         get() { return scene.validateScene(board.scene).length || board.scene.kind !== id ? [] : choices; } });
@@ -916,6 +952,15 @@
       if (!Number.isFinite(value) || !Number.isFinite(base) || base <= 0) return null;
       const result = value / base;
       return Number.isFinite(result) ? result : null;
+    }
+    if (id.startsWith('space-')) {
+      const m = measures, expected = id === 'space-sun' ? space.sun(m.hour, m.season) : id === 'space-stars' ? space.stars(m.month, m.time) : id === 'space-moon' ? space.moon(m.position) : space.venus(m.position);
+      if (!expected || Object.keys(expected).some(k => JSON.stringify(expected[k]) !== JSON.stringify(m[k]))) return [];
+      if (id === 'space-sun') { text(config.space.seasons[m.season][0] + '・' + m.hour + ' 時'); text('南中高度 ' + Number(m.altitudeNoon.toFixed(1)) + '°'); text(m.riseSet); }
+      else if (id === 'space-stars') { text(m.month + ' 月・' + config.space.times[m.time][0]); text('南に見える星座 ' + m.southText); text('太陽の方向で見えない星座 ' + m.hiddenText); }
+      else if (id === 'space-moon') { text('月の形 ' + m.phase); text('光って見える側 ' + m.sideText); text('見える時 ' + m.when); }
+      else { text('金星の位置 ' + m.placeText); text('見える時 ' + m.when); text('形 ' + (m.visible ? m.shapeText + '・大きさ ' + m.sizeText : '見えない')); }
+      return lines;
     }
     if (id.startsWith('motion-')) {
       const m = measures, expected = id === 'motion-compose' ? motion.compose(m.a, m.b, m.f, m.view) : id === 'motion-slope' ? motion.slope(m.angle) : id === 'motion-work' ? motion.work(m.method, m.seconds) : motion.energy(m.start, m.side, m.height);

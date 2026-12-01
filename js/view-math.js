@@ -23,6 +23,162 @@
 
   function angleValue(value) { return Number.isFinite(value) && value >= .5 ? value : 0; }
 
+  // 宇宙の盤は、天体の計算を保ったまま名前と説明の行だけを配置する。
+  function layoutSpace(result, size) {
+    const p = result.matter;
+    if (!p?.kind.startsWith('space-') || p.layoutAdjusted) return result;
+    p.layoutAdjusted = true;
+    const u = Math.max(1, size.unitPerPx), font = 16 * u, gap = 5 * u;
+    const width = config.width, occupied = [], deferred = [];
+    const boxOf = mark => labelBox({ ...mark, fontSize: font,
+      textLength: Math.max(...mark.lines.map(t => pictureTextWidth(t, font))) });
+    const distance = (a, b) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom));
+    const circleDistance = (box, c) => Math.hypot(Math.max(box.left - c.x, 0, c.x - box.right), Math.max(box.top - c.y, 0, c.y - box.bottom));
+    let segments;
+    const fits = (mark, box, labelGap = gap) => box.left >= 6 * u && box.right <= width - 6 * u && box.top >= 6 * u &&
+      !occupied.some(other => distance(box, other.box) < ((mark.key === 'sun' || other.key === 'sun') && p.kind === 'space-sun' ? 12 * u : labelGap)) &&
+      !p.rectangles.some(r => !mark.inside?.includes(r.key) && distance(box, { left: r.x, right: r.x + r.width, top: r.y, bottom: r.y + r.height }) < gap) &&
+      !p.disks.some(d => circleDistance(box, d) < (d.radius || 0) + (p.kind === 'space-sun' && mark.key === 'sun' ? 4*u : gap)) &&
+      !p.handles.some(h => circleDistance(box, h) < size.knobRadius + gap) &&
+      !segments.some(l => crossesBox(l, box, (l.width / 2 + (l.revolve || p.kind === 'space-sun' ? 4.1 : 3)) * u));
+    const put = (mark, x, top) => {
+      mark.x = x; mark.y = top + font; mark.anchor = 'start';
+      occupied.push({ key: mark.key, box: boxOf(mark) });
+    };
+    const single = mark => { mark.lines = [mark.text]; mark.width = pictureTextWidth(mark.text, font); };
+    const bottomOfArt = () => Math.max(...p.polylines.flatMap(l => l.points.map(v => v.y)),
+      ...p.handles.map(h => h.y + size.knobRadius), ...p.rectangles.map(r => r.y + r.height));
+    const rows = p.kind === 'space-sun' ? ['path', 'time', 'altitude'] : p.kind === 'space-stars' ? ['revolve', 'south', 'light'] :
+      p.kind === 'space-moon' ? ['side', 'light'] : ['position', 'when', 'light'];
+    const captions = p.kind === 'space-venus' ? ['left-side', 'right-side'] : p.kind === 'space-moon' ? ['phase', 'when'] : [];
+
+    if (p.kind === 'space-stars') {
+      // 矢印の中心は停止位置の中間。円弧と矢じりの全体で地球・見る方向を避ける。
+      const old = p.lines.find(l => l.key === 'revolve'), head = p.polylines.find(l => l.key === 'revolve-head');
+      p.lines = p.lines.filter(l => l !== old);
+      const at = (radius, angle) => ({ x: p.origin.x + radius * Math.cos(angle), y: p.origin.y - radius * Math.sin(angle) });
+      const others = [...p.lines, ...p.polylines.filter(l => l.key === 'south-head').flatMap(l => l.points.slice(1).map((to, i) => ({ from: l.points[i], to })))];
+      for (const degrees of [45, 135, 225, 315, 15, 75, 105, 165, 195, 255, 285, 345]) {
+        const r = p.radius + 22 * u, a = degrees * Math.PI / 180;
+        const points = Array.from({ length: 17 }, (_, i) => at(r, a + (i / 16 - .5) * 12 * Math.PI / 180));
+        const tip = points.at(-1), tangent = a + 6 * Math.PI / 180;
+        const arrow = [{ x: tip.x + 7 * u * Math.sin(tangent) + 3 * u * Math.cos(tangent), y: tip.y + 7 * u * Math.cos(tangent) - 3 * u * Math.sin(tangent) }, tip,
+          { x: tip.x + 7 * u * Math.sin(tangent) - 3 * u * Math.cos(tangent), y: tip.y + 7 * u * Math.cos(tangent) + 3 * u * Math.sin(tangent) }];
+        const samples = [...points, ...arrow];
+        const nearLine = (v, l) => {
+          const dx = l.to.x - l.from.x, dy = l.to.y - l.from.y;
+          const t = Math.max(0, Math.min(1, ((v.x-l.from.x)*dx+(v.y-l.from.y)*dy)/(dx*dx+dy*dy)));
+          return Math.hypot(v.x-l.from.x-t*dx, v.y-l.from.y-t*dy) < 10 * u;
+        };
+        if (samples.some(v => v.x < 8*u || v.x > width-8*u || v.y < 8*u ||
+          p.handles.some(h => Math.hypot(v.x-h.x,v.y-h.y) < Math.max(21*u,size.knobRadius)+8*u) || others.some(l => nearLine(v,l)))) continue;
+        head.points = arrow;
+        p.polylines.push({ ...old, points, from: undefined, to: undefined });
+        break;
+      }
+    }
+
+    segments = [...p.lines, ...p.polylines.flatMap(l => l.points.slice(1).map((to, i) => ({ from: l.points[i], to, width: l.width, key:l.key })))]
+      .map(l => ({ x1:l.from.x, y1:l.from.y, x2:l.to.x, y2:l.to.y, width:l.width, revolve:l.key.startsWith('revolve') }));
+    const priority = mark => p.kind === 'space-sun' && mark.key === 'angle' ? 5 : mark.key === 'sun' ? 0 : ['earth','moon','venus'].includes(mark.key) ? 1 : mark.key.startsWith('star-') ? 2 : mark.key === 'hidden' ? 3 : 4;
+    const marks = result.marks.filter(mark => !rows.includes(mark.key) && !captions.includes(mark.key)).sort((a,b) => priority(a)-priority(b));
+    for (const mark of marks) {
+      const original = { x: mark.x, y: mark.y - font };
+      if (mark.key.startsWith('star-') || mark.text === '（見えない）' || mark.key.startsWith('path-') || mark.key === 'sun') single(mark);
+      const tw = Math.max(...mark.lines.map(t => pictureTextWidth(t, font))), th = mark.lines.length * font * 1.2;
+      let candidates = [], restrict = () => true;
+      if (p.kind === 'space-sun' && mark.key === 'angle') {
+        // 高度は弧のそばだけで探す。季節名を先に置き、遠くへの退避はしない。
+        const arc = p.polylines.find(l => l.key === 'angle'), reach = 12 * size.unitPerPx;
+        for (const v of arc.points) for (const offset of [6,8,10,12]) for (const ratio of [0,.25,.5,.75,1]) {
+          const gap = offset * size.unitPerPx;
+          candidates.push({ x:v.x-tw*ratio,y:v.y-th-gap }, { x:v.x-tw*ratio,y:v.y+gap },
+            { x:v.x-tw-gap,y:v.y-th*ratio }, { x:v.x+gap,y:v.y-th*ratio });
+        }
+        const middle = arc.points[Math.floor(arc.points.length/2)];
+        candidates.sort((a,b)=>Math.hypot(a.x+tw/2-middle.x,a.y+th/2-middle.y)-Math.hypot(b.x+tw/2-middle.x,b.y+th/2-middle.y));
+        const bottom = bottomOfArt();
+        restrict = box => box.bottom <= bottom && arc.points.some(v => circleDistance(box,v) <= reach) &&
+          !occupied.some(other => other.key.startsWith('path-') && distance(box,other.box) <= reach);
+      } else if (p.kind === 'space-sun' && mark.key === 'sun') {
+        const h = p.handles[0], r = Math.max(15*u,size.knobRadius);
+        for (let degrees = 0; degrees < 360; degrees += 3) {
+          const a = degrees * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a);
+          for (let clearance=4.1*u;clearance<=size.knobRadius+12*size.unitPerPx-r;clearance+=u) {
+            let lo=r,hi=r+tw+th+12*u;
+            for(let i=0;i<24;i++){
+              const reach=(lo+hi)/2,box={left:h.x+dx*reach-tw/2,right:h.x+dx*reach+tw/2,top:h.y+dy*reach-th/2,bottom:h.y+dy*reach+th/2};
+              if(circleDistance(box,h)<r+clearance)lo=reach;else hi=reach;
+            }
+            candidates.push({ x:h.x+dx*hi-tw/2,y:h.y+dy*hi-th/2 });
+          }
+        }
+        restrict = box => circleDistance(box,h) <= size.knobRadius+12*size.unitPerPx;
+      } else if (p.kind === 'space-sun' && mark.key.startsWith('path-')) {
+        const path = p.polylines.find(l => l.key === mark.key);
+        candidates = path.points.flatMap(v => [8,16,24,32].flatMap(offset => [{ x:v.x-tw/2,y:v.y-th-offset*u }, { x:v.x-tw/2,y:v.y+offset*u }]));
+        candidates.sort((a,b)=>Math.hypot(a.x-original.x,a.y-original.y)-Math.hypot(b.x-original.x,b.y-original.y));
+      } else {
+        let target = original;
+        if (mark.key.startsWith('star-') || p.kind === 'space-stars' && mark.text === '（見えない）') {
+          const i = mark.key.startsWith('star-') ? Number(mark.key.slice(5)) : Math.round(((result.measures.theta+180)%360+360)%360/90)%4;
+          target = { x: i===0 ? width-6*u-tw : i===2 ? 6*u : p.origin.x-tw/2,
+            y: i===1 ? p.origin.y-p.radius-60*u : i===3 ? p.origin.y+p.radius+45*u : p.origin.y-65*u };
+          if (mark.key === 'hidden') target.y += 26*u;
+          restrict = box => circleDistance(box,p.origin) >= p.radius+6*u &&
+            (i===0 ? box.left+tw/2 > p.origin.x+p.radius*.6 : i===2 ? box.left+tw/2 < p.origin.x-p.radius*.6 :
+              i===1 ? box.bottom < p.origin.y-p.radius : box.top > p.origin.y+p.radius);
+        }
+        if (p.kind === 'space-moon' && mark.key === 'sunlight') {
+          single(mark); target = { x:8*u, y:p.origin.y-p.radius-30*u };
+        }
+        candidates.push(target);
+        const own = {left:target.x,right:target.x+tw,top:target.y,bottom:target.y+th};
+        if (restrict(own) && fits(mark,own)) { put(mark,target.x,target.y); continue; }
+        const limit = Math.max(bottomOfArt()+100*u, p.origin.y+p.radius+100*u);
+        for (let y=6*u;y+th<=limit;y+=4*u) for (let x=6*u;x+tw<=width-6*u;x+=4*u) candidates.push({x,y});
+        candidates.sort((a,b)=>Math.hypot(a.x-target.x,a.y-target.y)-Math.hypot(b.x-target.x,b.y-target.y));
+      }
+      const candidate = candidates.find(v => {
+        const box = {left:v.x,right:v.x+tw,top:v.y,bottom:v.y+th};
+        return restrict(box) && fits(mark,box);
+      });
+      if (candidate) put(mark,candidate.x,candidate.y);
+      else if (p.kind === 'space-sun' && mark.key === 'angle') {
+        // label:altitude の説明は、既存の下段の高度の行を参照する。
+        result.marks = result.marks.filter(other => other !== mark);
+        delete p.labels.angle;
+      } else deferred.push(mark);
+    }
+    // 四角の下の説明と、盤の下の文は、行の高さと一定の間隔で積む。
+    let bottom = Math.max(bottomOfArt(), ...occupied.map(v=>v.box.bottom));
+    if (captions.length) {
+      const frame = p.rectangles[0];
+      let top = p.kind === 'space-moon' ? frame.y+frame.height+12*u : p.origin.y+p.radius+60*u;
+      for (const key of captions) {
+        const mark = p.labels[key]; single(mark);
+        const x = p.kind === 'space-venus' ? 8*u : Math.min(frame.x,width-mark.width-8*u);
+        while (!fits(mark,{left:x,right:x+mark.width,top,bottom:top+font*1.2})) top+=4*u;
+        put(mark,x,top); top+=28*u;
+      }
+      bottom = Math.max(bottom,...occupied.map(v=>v.box.bottom));
+    }
+    for (const mark of [...deferred,...rows.map(key=>p.labels[key])]) {
+      if (deferred.includes(mark)) {
+        mark.text = mark.key === 'sun' ? '白い丸は太陽です。' : mark.key === 'sunlight' ? '左の矢印は太陽の光を表しています。' : mark.key.startsWith('path-') ? mark.text+'の通り道を細い線で示しています。' : mark.text+'を図で示しています。';
+        mark.lines = []; let line = '';
+        for (const token of mark.text.match(/\d+(?:\.\d+)?\s*(?:°|時|月)|./gu) || []) {
+          if (line && pictureTextWidth(line+token,font)>width-16*u) { mark.lines.push(line); line=''; }
+          line+=token;
+        }
+        if (line) mark.lines.push(line);
+      }
+      put(mark,8*u,bottom+12*u); bottom=boxOf(mark).bottom;
+    }
+    p.boardHeight = bottom+12*u;
+    return result;
+  }
+
   // 運動の盤だけ、計算結果を表示用の余白と凡例に整える。
   function layoutMotion(result, size) {
     const p = result.matter;
@@ -188,8 +344,9 @@
   // 数と単位だけを一続きに保ち、それ以外の文はブラウザで折り返す。
   const unitTextPattern = /([−+\-]?\d+(?:\.\d+)?\s*(?:g\/m³|cm³|m²|m³|mA|Pa|N|A|V|Ω|W|J|g|m|℃|%|秒|分|個))/gu;
   const motionUnitTextPattern = /([−+\-]?\d+(?:\.\d+)?\s*(?:cm|目もり|°|N|W|J|m|秒))/gu;
-  function unitTextChunks(text, motion = false) { return text.split(motion ? motionUnitTextPattern : unitTextPattern).filter(Boolean); }
-  function isUnitText(text, motion = false) { return text.match(motion ? motionUnitTextPattern : unitTextPattern)?.[0] === text; }
+  const spaceUnitTextPattern = /(\d+(?:\.\d+)?\s*(?:°|時|月))/gu;
+  function unitTextChunks(text, motion = false) { return text.split(motion === 'space' ? spaceUnitTextPattern : motion ? motionUnitTextPattern : unitTextPattern).filter(Boolean); }
+  function isUnitText(text, motion = false) { return text.match(motion === 'space' ? spaceUnitTextPattern : motion ? motionUnitTextPattern : unitTextPattern)?.[0] === text; }
 
   function pictureTextChunks(text) {
     const chunks = [];
@@ -487,7 +644,7 @@
     return 1 - (1 - p) * (1 - p);
   }
 
-  const api = { crossesBox, sizes, layoutMotion, forceHandles, angleValue, angleLabel, markBox, labelBox, placeLabels, arrowAt, toBoardPoint, ease, easeOut,
+  const api = { crossesBox, sizes, layoutSpace, layoutMotion, forceHandles, angleValue, angleLabel, markBox, labelBox, placeLabels, arrowAt, toBoardPoint, ease, easeOut,
     pictureTextWidth, pictureTextChunks, unitTextChunks, isUnitText, wrapPictureText, pictureLeader, matterTextLines, polylinePoint };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Hikari = Object.assign(root.Hikari || {}, { viewMath: api });

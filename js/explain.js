@@ -23,6 +23,9 @@
 
   function parseDraw(token) {
     if (typeof token !== 'string') return null;
+    if (['el:dome', 'el:directions', 'el:path', 'el:sun', 'label:altitude', 'point:path', 'el:other-paths', 'el:orbit', 'el:constellations', 'el:earth', 'label:south', 'label:hidden', 'point:earth', 'el:sunlight', 'el:moon', 'el:view', 'label:phase', 'label:when', 'point:moon', 'point:orbit', 'el:orbits', 'el:venus', 'label:position', 'label:left-side', 'label:right-side', 'point:venus', 'point:orbits'].includes(token)) {
+      const [kind, arg] = token.split(':'); return { kind, arg };
+    }
     if (['el:grid', 'el:force-a', 'el:force-b', 'el:parallelogram', 'el:resultant', 'label:resultant', 'el:slope', 'label:gravity', 'el:components', 'label:parallel', 'label:normal', 'label:tape', 'point:tape', 'el:setup', 'label:distance', 'el:area', 'label:work', 'el:direct', 'point:work', 'el:pendulum', 'el:bob', 'label:height', 'label:pe', 'label:ke', 'point:sum', 'point:bottom', 'point:ends'].includes(token)) {
       const [kind, arg] = token.split(':'); return { kind, arg };
     }

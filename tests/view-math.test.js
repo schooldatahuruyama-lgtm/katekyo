@@ -1915,6 +1915,7 @@ function screen(search = '', width = 600, options = {}) {
   doc.defaultView = win;
   const host = new Element('main');
   const context = vm.createContext({ document: doc, URL, Hikari: { config: require('../js/config.js'),
+    scriptsSpace3: require('../content/scripts-space3.js'), voiceDataSpace3: require('../content/voice-space3.js'),
     scriptsMotion3: require('../content/scripts-motion3.js'), voiceDataMotion3: require('../content/voice-motion3.js'),
     scriptsIon3: require('../content/scripts-ion3.js'), voiceDataIon3: require('../content/voice-ion3.js'),
     scriptsWeather2: require('../content/scripts-weather2.js'), voiceDataWeather2: require('../content/voice-weather2.js'),
@@ -1955,8 +1956,8 @@ for (const { id } of boards.list()) {
   test(`${id}: SVG を描き、つまみ・矢印・文字を用意する`, () => {
     const ui = screen(), board = boards.get(id);
     const renderer = ui.api.boardView.create(ui.host, board);
-    assert.equal(ui.find(el => el.tagName === 'svg').attributes.viewBox, '0 0 600 ' + (id.startsWith('motion-') || id.startsWith('ion-') ? view.layoutMotion(scene.trace(board.scene), view.sizes(600)).matter.boardHeight : 420));
-    assert.ok(ui.find(el => el.tagName === (id === 'chem-equation' ? 'circle' : id.startsWith('motion-') || id.startsWith('ion-') || id.startsWith('weather-') || id.startsWith('chem-') || id.startsWith('elec-') ? 'path' : id === 'earth-quake' ? 'line' : id.startsWith('earth-') ? 'image' : id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
+    assert.equal(ui.find(el => el.tagName === 'svg').attributes.viewBox, '0 0 600 ' + (id.startsWith('space-') ? spaceDisplay(board.scene, 600).matter.boardHeight : id.startsWith('motion-') || id.startsWith('ion-') ? view.layoutMotion(scene.trace(board.scene), view.sizes(600)).matter.boardHeight : 420));
+    assert.ok(ui.find(el => el.tagName === (id === 'chem-equation' ? 'circle' : id.startsWith('space-') || id.startsWith('motion-') || id.startsWith('ion-') || id.startsWith('weather-') || id.startsWith('chem-') || id.startsWith('elec-') ? 'path' : id === 'earth-quake' ? 'line' : id.startsWith('earth-') ? 'image' : id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
     for (const handle of scene.handles(board.scene)) {
       const knob = ui.find(el => el.attributes['data-element-id'] === handle.elementId && el.attributes['data-handle'] === handle.handle);
       assert.equal(knob.attributes.tabindex, '0');
@@ -1985,6 +1986,7 @@ test('描画した文字は配置計算の位置・大きさと一致し、ふ�
   for (const width of [319, 375, 612]) for (const { id } of boards.list()) {
     const ui = screen('', width), board = boards.get(id), s = view.sizes(width), result = scene.trace(board.scene, { compact: width < 420, widthPx: width });
     if (id.startsWith('motion-')) view.layoutMotion(result, s);
+    if (id.startsWith('space-')) view.layoutSpace(result, s);
     s.boardHeight = result.matter?.boardHeight || 420;
     ui.api.boardView.create(ui.host, board);
     const data = boardView.labelData(board, result, s);
@@ -2302,7 +2304,7 @@ const scriptsBio1 = require('../content/scripts-bio1.js');
 const scriptsBio2 = require('../content/scripts-bio2.js');
 const scriptsLife3 = require('../content/scripts-life3.js');
 const scriptsEco3 = require('../content/scripts-eco3.js');
-const boardScripts = id => id.startsWith('motion-') ? require('../content/scripts-motion3.js') : id.startsWith('ion-') ? require('../content/scripts-ion3.js') : id.startsWith('weather-') ? require('../content/scripts-weather2.js') : id.startsWith('elec-') ? require('../content/scripts-elec2.js') : id.startsWith('chem-') ? require('../content/scripts-chem2.js') : id.startsWith('earth-') ? require('../content/scripts-earth1.js') : id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
+const boardScripts = id => id.startsWith('space-') ? require('../content/scripts-space3.js') : id.startsWith('motion-') ? require('../content/scripts-motion3.js') : id.startsWith('ion-') ? require('../content/scripts-ion3.js') : id.startsWith('weather-') ? require('../content/scripts-weather2.js') : id.startsWith('elec-') ? require('../content/scripts-elec2.js') : id.startsWith('chem-') ? require('../content/scripts-chem2.js') : id.startsWith('earth-') ? require('../content/scripts-earth1.js') : id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
 const explain = require('../js/explain.js');
 const voiceData = require('../content/voice-light.js');
 const settle = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
@@ -2463,7 +2465,7 @@ test('手が進んでも弧・文字・矢印・強調の印は用意済みの�
     assertNoStructureChanges(ui);
     assert.ok(elements(ui, () => true).every((el, index) => el === nodes[index]));
     assert.deepEqual(calls, (id.startsWith('earth-') || id.startsWith('life-') || id.startsWith('eco-')) ? initial : { trace: 1, handles: 1, sizes: 1, placeLabels: 1, change: 1 });
-    assert.ok(visibleElements(ui, el => el.tagName === ((['earth-volcano', 'earth-strata'].includes(id) || id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'line')).length > 0);
+    assert.ok(visibleElements(ui, el => el.tagName === (id.startsWith('space-') ? 'path' : (['earth-volcano', 'earth-strata'].includes(id) || id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'line')).length > 0);
   }
 });
 
@@ -3113,7 +3115,7 @@ for (const { id } of boards.list()) {
     const timeline = explain.buildTimeline(steps, board.scene, scene.trace(board.scene), scene.handles(board.scene), { readMs: steps.map(step => explain.readMs(step.lines.E)) });
     const seen = new Set([currentWords(ui)]), readoutStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
     const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-    const forceToken = { 'motion-compose': 'el:force-a', 'motion-slope': 'label:parallel', 'motion-work': 'label:force', 'motion-energy': 'label:height', 'ion-atom': 'label:counts', 'ion-electrolysis': 'label:result', 'ion-neutral': 'label:remain', 'ion-battery': 'label:poles', 'weather-pressure': 'label:pressure', 'weather-humidity': 'label:humidity', 'weather-cloud': 'label:temp', 'weather-front': 'label:station', 'elec-ohm': 'el:ammeter', 'elec-circuit': 'label:current', 'elec-power': 'label:power', 'elec-magnet': 'label:field', 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
+    const forceToken = { 'space-sun':'label:time', 'space-stars':'label:south', 'space-moon':'label:phase', 'space-venus':'label:position', 'motion-compose': 'el:force-a', 'motion-slope': 'label:parallel', 'motion-work': 'label:force', 'motion-energy': 'label:height', 'ion-atom': 'label:counts', 'ion-electrolysis': 'label:result', 'ion-neutral': 'label:remain', 'ion-battery': 'label:poles', 'weather-pressure': 'label:pressure', 'weather-humidity': 'label:humidity', 'weather-cloud': 'label:temp', 'weather-front': 'label:station', 'elec-ohm': 'el:ammeter', 'elec-circuit': 'label:current', 'elec-power': 'label:power', 'elec-magnet': 'label:field', 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
     const firstReadout = (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) : readoutStep >= 0 ? readoutStep : labelStep >= 0 ? labelStep : steps.length - 1;
     const limit = timeline.total + steps.length * 100;
     for (let time = 0; time <= limit && !ui.find(el => el.className === 'explain-controls').hidden; time += 100) {
@@ -4633,13 +4635,13 @@ test('既存25盤も盤内・below・読み出しを許可された区切りだ�
     const ui = openBio(id, width), current = ui.current(), result = scene.trace(current, { widthPx: width, compact: true });
     const data = boardView.labelData({ scene: current }, result, view.sizes(width));
     for (const label of data.labels) if (label.lines) {
-      if (id.startsWith('ion-')) {
+      if (id.startsWith('space-') || id.startsWith('ion-')) {
         assert.equal(label.lines.join(''), label.text);
-        for (const unit of label.text.match(/\d+ (?:個|分)/g) || []) assert.ok(label.lines.some(line => line.includes(unit)));
+        for (const unit of label.text.match(id.startsWith('space-') ? /\d+(?:\.\d+)? ?(?:°|時|月)/g : /\d+ (?:個|分)/g) || []) assert.ok(label.lines.some(line => line.includes(unit)));
       } else check(label.text, label.lines);
     }
     for (const el of elements(ui, el => el.attributes['data-picture-below'])) {
-      if (/^(motion|elec|chem|weather|ion)-/.test(id)) assert.equal(el.children.map(c => c.textContent).join(''), el.textContent);
+      if (/^(space|motion|elec|chem|weather|ion)-/.test(id)) assert.equal(el.children.map(c => c.textContent).join(''), el.textContent);
       else check(el.textContent, el.children.filter(c => c.className === 'picture-phrase').map(c => c.textContent));
     }
     const readout = ui.find(el => el.className === 'readout');
@@ -6438,6 +6440,256 @@ for(const width of [279,335,419,420,700,1100]) for(const id of ['motion-compose'
         assert.deepEqual(b.scene,scene.moveElement(current,h.elementId,h.handle,mapped));
       }
       assert.equal(find().children.find(el=>el.attributes.class==='knob-mark').textContent,id==='motion-compose'?'✥':'↔');
+    }
+    ui.mutations.length=0;
+  }
+  renderer.destroy();
+});
+
+const spaceIds = ['space-sun','space-stars','space-moon','space-venus'];
+for (const width of [279,335,419,420,424,599,700,1100]) for (const id of spaceIds) test(`宇宙表示: ${id} ${width}px 全配置の文字・図形・間隔・単位`,()=>{
+  const ui=screen('',width),board=boards.get(id),renderer=ui.api.boardView.create(ui.host,board),size=view.sizes(width),u=size.unitPerPx;
+  for(const current of spaceVariants(id)){
+    renderer.setScene(current);const r=spaceDisplay(current,width),p=r.matter;
+    const texts=elements(ui,el=>el.attributes['data-matter-text']),boxes=texts.map(pictureBox),below=elements(ui,el=>el.attributes['data-matter-below']);
+    assert.equal(below.length,0);assert.equal(texts.length,r.marks.length);
+    for(const [i,box] of boxes.entries()){
+      const key=texts[i].attributes['data-matter-text'],context=id+'/'+width+'/'+key+'/'+JSON.stringify(current);
+      assert.equal(texts[i].textContent,p.labels[key].text);assert.ok(Number(texts[i].attributes['font-size'])/u>=16-.01,context);
+      assert.ok(Math.min(box.left,600-box.right,box.top,p.boardHeight-box.bottom)/u>=5-.01,context);
+      for(const other of boxes.slice(i+1))assert.ok(Math.hypot(Math.max(0,box.left-other.right,other.left-box.right),Math.max(0,box.top-other.bottom,other.top-box.bottom))/u>=4-.01,context);
+      for(const line of boardView.lineData(current,r))assert.equal(crossesLine(box,line,(line.width/2+2)*u),false,context);
+      assertCirclesClear(box,[...p.disks.map(d=>({...d,r:d.radius})),...p.handles.map(h=>({...h,r:size.knobRadius}))]);
+      for(const frame of p.rectangles)if(!p.labels[key].inside?.includes(frame.key))assert.equal(overlap(box,{left:frame.x-u,right:frame.x+frame.width+u,top:frame.y-u,bottom:frame.y+frame.height+u}),false,context);
+      const chunks=texts[i].children.filter(c=>c.tagName==='tspan').map(c=>c.textContent);
+      for(const unit of texts[i].textContent.match(/\d+(?:\.\d+)? ?(?:°|時|月)/g)||[])assert.ok(chunks.some(c=>c.includes(unit)),context+'/'+unit);
+    }
+    const last=Math.max(...boxes.map(b=>b.bottom),...p.polylines.flatMap(l=>l.points.map(v=>v.y)),...p.handles.map(h=>h.y+size.knobRadius));
+    assert.ok((p.boardHeight-last)/u<=28+.01);
+    if(width<420&&p.rectangles.length)assert.ok(p.rectangles[0].y>p.origin.y+p.radius);
+    ui.mutations.length=0;
+  }
+  renderer.destroy();
+});
+for(const width of [279,335,419,420,424,599,700,1100])for(const id of spaceIds)test(`宇宙操作: ${id} ${width}px 全配置・キー・表示位置で引く`,()=>{
+  const ui=screen('',width),board=boards.get(id),renderer=ui.api.boardView.create(ui.host,board),svg=ui.find(el=>el.tagName==='svg');
+  for(const current of spaceVariants(id)){
+    renderer.setScene(current);const p=spaceDisplay(current,width).matter,h=p.handles[0];
+    const knob=()=>ui.find(el=>el.attributes['data-element-id']===h.elementId&&el.attributes['data-handle']===h.handle);
+    assert.equal(knob().children.find(el=>el.attributes.class==='knob-mark').textContent,'✥');
+    for(const key of ['ArrowRight','ArrowLeft','ArrowUp']){renderer.setScene(current);knob().dispatch('keydown',{key});assert.deepEqual(board.scene,scene.stepHandle(current,h.elementId,h.handle,key));}
+    for(const target of [p.positions[(p.positions.findIndex(v=>v.value===current.elements[0][h.handle])+1)%p.positions.length]]){renderer.setScene(current);knob().dispatch('pointerdown',{pointerId:8,clientX:20+h.x*width/600,clientY:40+h.y*width/600});svg.dispatch('pointermove',{pointerId:8,clientX:20+target.x*width/600,clientY:40+target.y*width/600});svg.dispatch('pointerup',{pointerId:8});assert.equal(board.scene.elements[0][h.handle],target.value);}
+    renderer.setScene(current);knob().dispatch('pointerdown',{pointerId:8,clientX:20+h.x*width/600,clientY:40+h.y*width/600});svg.dispatch('pointermove',{pointerId:8,clientX:NaN,clientY:40});svg.dispatch('pointerup',{pointerId:8});assert.deepEqual(board.scene,current);
+    ui.mutations.length=0;
+  }
+  renderer.destroy();
+});
+for(const id of spaceIds)test(`宇宙切替: ${id} 操作欄と連続操作`,()=>{
+  const ui=openBio(id,335);assert.ok(ui.button('はじめの配置にもどす'));
+  assert.equal(ui.find(el=>el.className==='controls').hidden,['space-moon','space-venus'].includes(id));
+  for(const current of spaceVariants(id)){
+    for(const [key,value] of Object.entries(current.options||{}))pressChem(ui,key,value);
+    const field=id==='space-sun'?'hour':id==='space-stars'?'month':'position';
+    for(let i=0;i<24&&ui.current().elements[0][field]!==current.elements[0][field];i++)ui.find(el=>el.attributes['data-handle']).dispatch('keydown',{key:ui.current().elements[0][field]<current.elements[0][field]?'ArrowRight':'ArrowLeft'});
+    assert.deepEqual(ui.current(),current);
+    const fresh=openBio(id,335,current);assert.deepEqual(chemSnapshot(ui),chemSnapshot(fresh));
+    assert.equal(ui.find(el=>el.className==='readout').textContent,boards.readout(id,scene.trace(current).measures,current).map(v=>v.text).join(''));ui.mutations.length=0;
+  }
+  if(id==='space-sun'){
+    pressChem(ui,'season','summer');for(let i=0;i<20;i++)ui.find(el=>el.attributes['data-handle']).dispatch('keydown',{key:'ArrowLeft'});
+    assert.equal(ui.current().elements[0].hour,5);pressChem(ui,'season','winter');assert.equal(ui.current().elements[0].hour,12);
+    pressChem(ui,'season','spring');for(let i=0;i<2;i++)ui.find(el=>el.attributes['data-handle']).dispatch('keydown',{key:'ArrowLeft'});
+    pressChem(ui,'season','winter');assert.equal(ui.current().elements[0].hour,10);
+  }
+});
+function spaceVariants(id) {
+  const base=boards.get(id).scene;
+  if(id==='space-sun')return [['spring',6,18],['summer',5,19],['autumn',6,18],['winter',8,16]].flatMap(([season,lo,hi])=>Array.from({length:hi-lo+1},(_,i)=>({...structuredClone(base),elements:[{id:'sun',type:'sun',hour:lo+i}],options:{season}})));
+  if(id==='space-stars')return ['evening','midnight','dawn'].flatMap(time=>Array.from({length:12},(_,i)=>({...structuredClone(base),elements:[{id:'earth',type:'earth',month:i+1}],options:{time}})));
+  return Array.from({length:id==='space-moon'?8:12},(_,position)=>{const v=structuredClone(base);v.elements[0].position=position;return v;});
+}
+for (const id of spaceIds) for (const width of [279, 335, 419, 700]) for (const teacher of scripts.TEACHERS) {
+  test(`宇宙説明: ${id} ${width}px 先生${teacher.id} 幅なし時間割の全手16msで例外・NaNなし、最後は操作画面と一致`, () => {
+    const { ui, board, renderer } = animationBoard(id, width), result = scene.trace(board.scene);
+    const displayed = spaceDisplay(board.scene,width);
+    const steps = require('../content/scripts-space3.js').BOARDS[id];
+    for (const step of steps) for (const token of step.draw) {
+      assert.ok(explain.resolve(token, board.scene, result, scene.handles(board.scene)).items.length, token);
+      assert.ok(explain.resolve(token, board.scene, displayed, scene.handles(board.scene)).items.length, width + '/' + token);
+    }
+    const timeline = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene), {
+      clipSeconds: require('../content/voice-space3.js').CLIPS[id][teacher.id].map(c => c[1]),
+    });
+    for (const step of timeline.steps) for (let time = 0; time <= step.duration; time += 16) {
+      renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time);
+      const pen = ui.find(el => el.attributes.class === 'pen');
+      if (pen.hasAttribute('transform')) assert.ok(penTip(ui).every(Number.isFinite));
+      for (const change of ui.mutations) if (change.method === 'setAttribute') assert.doesNotMatch(change.element.attributes[change.key] || '', /NaN|Infinity|undefined/);
+      ui.mutations.length = 0;
+    }
+    for (const step of timeline.steps) {
+      renderer.setState(explain.stateAt(timeline, step.index, step.duration), step.start + step.duration);
+      for (const token of steps[step.index].draw) for (const item of explain.resolve(token, board.scene, displayed, scene.handles(board.scene)).items) {
+        const r = item.ref;
+        if (r.source === 'marks') {
+          const el = ui.find(el => el.attributes['data-matter-text'] === r.key || el.attributes['data-matter-below'] === r.key || el.attributes['data-matter-keys']?.split(' ').includes(r.key) || ['graph-x', 'graph-y'].includes(r.key) && el.attributes['data-matter-below'] === 'axes');
+          assert.ok(el && visible(el) && !el.hidden, token + '/' + r.key); assert.notEqual(el.attributes.opacity, '0');
+        } else if (r.source === 'matter' && r.index !== undefined) {
+          const key = displayed.matter[r.key][r.index].key, el = ui.find(el => el.attributes['data-matter'] === key);
+          assert.ok(el && visible(el), token + '/' + key); assert.notEqual(el.attributes.opacity, '0');
+        }
+      }
+    }
+    const snapshot = () => visibleElements(ui, el => el.attributes['data-matter'] || el.attributes['data-matter-text'] || el.attributes['data-matter-below'] || el.attributes['data-atom-symbol']).map(el => {
+      const attrs = { ...el.attributes }; delete attrs.display; return { tag: el.tagName, text: el.textContent, attrs };
+    });
+    renderer.setState(explain.finalState(timeline), timeline.total); const final = snapshot();
+    renderer.setState(null); assert.deepEqual(snapshot(), final); renderer.destroy();
+  });
+}
+
+for (const id of spaceIds) test(`宇宙幅変更: ${id} 全配置・往復・説明の時間割が元の幅でも新規表示と一致`, () => {
+  const ui = screen('', 700), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
+  for (const current of spaceVariants(id)) {
+    renderer.setState(null); renderer.setScene(current);
+    for (const width of [279, 700, 335, 420, 419, 1100]) {
+      ui.resize(width);
+      const fresh = screen('', width), other = fresh.api.boardView.create(fresh.host, { ...boards.get(id), scene: current });
+      assert.deepEqual(chemSnapshot(ui), chemSnapshot(fresh)); other.destroy();
+      ui.mutations.length = 0;
+    }
+  }
+  const snapshot = () => visibleElements(ui, el => el.attributes['data-matter'] || el.attributes['data-matter-text'] || el.attributes['data-matter-below'])
+    .map(el => { const attrs = { ...el.attributes }; delete attrs.display; return { tag: el.tagName, text: el.textContent, attrs }; });
+  renderer.setScene(boards.get(id).scene);
+  for (const sourceWidth of [279, 700]) {
+    const result = scene.trace(board.scene, { widthPx: sourceWidth });
+    const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, result, scene.handles(board.scene));
+    for (const width of [279, 700, 335, 420, 419]) {
+      ui.resize(width);
+      for (const step of timeline.steps) for (const time of [0, step.duration / 2, step.duration])
+        renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time);
+      renderer.setState(explain.finalState(timeline), timeline.total); const final = snapshot();
+      renderer.setState(null); assert.deepEqual(snapshot(), final, sourceWidth + ' → ' + width);
+      ui.mutations.length = 0;
+    }
+  }
+  renderer.destroy();
+});
+
+function spaceDisplay(current, width) { return view.layoutSpace(scene.trace(current, { widthPx: width }), view.sizes(width)); }
+
+const spaceFixWidths = [320,375,419,420,560,768,1240];
+for (const width of spaceFixWidths) test(`太陽高度: ${width}px 全季節・全時刻で弧の近くか下段だけに表示する`, () => {
+  const ui=screen('',width), board=boards.get('space-sun'), renderer=ui.api.boardView.create(ui.host,board), size=view.sizes(width), u=size.unitPerPx;
+  const distance=(a,b)=>Math.hypot(Math.max(0,a.left-b.right,b.left-a.right),Math.max(0,a.top-b.bottom,b.top-a.bottom));
+  const pointDistance=(box,v)=>Math.hypot(Math.max(0,box.left-v.x,v.x-box.right),Math.max(0,box.top-v.y,v.y-box.bottom));
+  for (const current of spaceVariants('space-sun')) {
+    renderer.setScene(current);
+    const r=spaceDisplay(current,width), p=r.matter, context=width+'/'+current.options.season+'/'+current.elements[0].hour;
+    const texts=elements(ui,el=>el.attributes['data-matter-text']), angle=texts.find(el=>el.attributes['data-matter-text']==='angle');
+    const row=texts.filter(el=>el.attributes['data-matter-text']==='altitude');
+    assert.equal(row.length,1,context);
+    assert.equal(row[0].textContent,'南中高度 '+Number(r.measures.altitudeNoon.toFixed(1))+'°',context);
+    assert.ok(pictureBox(row[0]).top>Math.max(...p.polylines.flatMap(l=>l.points.map(v=>v.y))),context);
+    const refs=explain.resolve('label:altitude',current,r,scene.handles(current)).items.filter(item=>item.ref.source==='marks').map(item=>item.ref.key);
+    assert.ok(refs.includes('altitude'),context);
+    if (angle) {
+      const box=pictureBox(angle), arc=p.polylines.find(l=>l.key==='angle');
+      assert.ok(Math.min(...arc.points.map(v=>pointDistance(box,v)))/u<=12+1e-6,context+'/弧から12px以内');
+      assert.ok(Math.min(box.left,600-box.right,box.top,p.boardHeight-box.bottom)>=0,context);
+      for(const other of texts.filter(el=>el!==angle)) {
+        const gap=distance(box,pictureBox(other))/u;
+        assert.ok(gap>=4-.01,context+'/文字から4px以上');
+        if(/春分|秋分|夏至|冬至/.test(other.textContent))assert.ok(gap>12,context+'/季節名から12pxより遠い');
+      }
+      for(const line of boardView.lineData(current,r))assert.equal(crossesLine(box,line,line.width*Math.max(1,u)/2+4*u),false,context+'/線から4px以上');
+      for(const disk of p.disks)assert.ok((pointDistance(box,disk)-disk.radius)/u>=4-.01,context+'/点から4px以上');
+      for(const handle of p.handles)assert.ok((pointDistance(box,handle)-size.knobRadius)/u>=4-.01,context+'/つまみから4px以上');
+      assert.ok(refs.includes('angle'),context);
+    } else {
+      assert.equal(p.labels.angle,undefined,context);
+      assert.equal(r.marks.some(mark=>mark.key==='angle'),false,context);
+      assert.deepEqual(refs,['altitude'],context+'/説明は下段の高度を参照');
+      assert.equal(texts.filter(el=>/°/.test(el.textContent)).length,1,context+'/高度の重複なし');
+    }
+    if(width===375&&current.options.season==='spring'&&current.elements[0].hour===12) {
+      const winter=texts.find(el=>el.attributes['data-matter-text']==='path-winter');
+      assert.ok(winter,context);
+      assert.ok(!angle||distance(pictureBox(angle),pictureBox(winter))/u>12,context+'/冬至55°に見えない');
+    }
+    ui.mutations.length=0;
+  }
+  renderer.destroy();
+});
+
+for (const width of spaceFixWidths) for (const id of spaceIds) test(`宇宙修正: ${id} ${width}px 全配置で名前・説明・矢印の距離を保つ`, () => {
+  const ui=screen('',width), board=boards.get(id), renderer=ui.api.boardView.create(ui.host,board), size=view.sizes(width), u=size.unitPerPx;
+  const distance=(a,b)=>Math.hypot(Math.max(0,a.left-b.right,b.left-a.right),Math.max(0,a.top-b.bottom,b.top-a.bottom));
+  const pointDistance=(a,p)=>Math.hypot(Math.max(0,a.left-p.x,p.x-a.right),Math.max(0,a.top-p.y,p.y-a.bottom));
+  for (const current of spaceVariants(id)) {
+    renderer.setScene(current);
+    const r=spaceDisplay(current,width), p=r.matter;
+    const texts=elements(ui,el=>el.attributes['data-matter-text']), boxes=Object.fromEntries(texts.map(el=>[el.attributes['data-matter-text'],pictureBox(el)]));
+    const context=id+'/'+width+'/'+JSON.stringify(current);
+    assert.equal(elements(ui,el=>el.attributes['data-matter-below']).length,0,context);
+    assert.equal(texts.length,r.marks.length,context);
+    for(const el of texts){
+      const box=pictureBox(el);assert.ok(Math.min(box.left,600-box.right,box.top,p.boardHeight-box.bottom)/u>=5-.01,context);
+      assert.ok(Number(el.attributes['font-size'])/u>=16-.01,context);
+      for(const line of boardView.lineData(current,r))assert.equal(crossesLine(box,line,(line.width/2+2)*u),false,context);
+    }
+    for(const [i,a] of Object.values(boxes).entries())for(const b of Object.values(boxes).slice(i+1))assert.ok(distance(a,b)/u>=4-.01,context);
+    if(id==='space-venus'){
+      for(const key of ['left-side','right-side'])assert.deepEqual(p.labels[key].lines,[p.labels[key].text],context);
+      assert.equal(boxes['left-side'].left,boxes['right-side'].left,context);
+      assert.ok(boxes['right-side'].top>boxes['left-side'].bottom,context);
+      assert.equal(p.labels['left-side'].group,'label:left-side');assert.equal(p.labels['right-side'].group,'label:right-side');
+    }
+    if(id==='space-moon'){
+      const a=boxes.phase,b=boxes.when, ratio=(b.top-a.top)/(a.bottom-a.top);
+      assert.ok(ratio>=1.2 && ratio<=1.6,context+'/'+ratio);
+      assert.ok(a.top>p.rectangles[0].y+p.rectangles[0].height,context);
+      assert.match(p.labels.sunlight.text,/太陽の光/,context);
+      if(p.labels.sunlight.text==='太陽の光')assert.ok(boxes.sunlight.bottom<=p.origin.y-p.radius && (p.origin.y-p.radius-boxes.sunlight.bottom)/Math.max(1,u)<40,context);
+    }
+    if(id==='space-sun'){
+      for(const key of ['south','north','east','west','origin'])assert.ok(boxes[key],context+'/'+key);
+      for(const box of Object.values(boxes)){
+        for(const line of boardView.lineData(current,r))assert.equal(crossesLine(box,line,line.width*Math.max(1,u)/2+4*u),false,context+'/輪郭と文字');
+        for(const disk of p.disks)assert.ok((pointDistance(box,disk)-disk.radius)/u>=4-.01,context+'/丸と文字');
+        for(const handle of p.handles)assert.ok((pointDistance(box,handle)-size.knobRadius)/u>=4-.01,context+'/つまみと文字');
+      }
+      const circle=p.handles[0], radius=size.knobRadius;
+      if(p.labels.sun.text==='太陽')assert.ok((pointDistance(boxes.sun,circle)-radius)/u<=12+.01,context);
+      else {
+        assert.equal(p.labels.sun.text,'白い丸は太陽です。',context);
+        assert.ok(boxes.sun.top>Math.max(...p.polylines.flatMap(l=>l.points.map(v=>v.y))),context);
+      }
+      for(const key of Object.keys(boxes).filter(k=>k.startsWith('path-')))assert.ok(distance(boxes.sun,boxes[key])/u>=12-.01,context);
+    }
+    if(id==='space-stars'){
+      for(let i=0;i<4;i++){
+        const mark=p.labels['star-'+i],box=boxes['star-'+i];assert.deepEqual(mark.lines,[mark.text],context);
+        assert.equal(mark.text,require('../js/config.js').space.constellations[i],context);
+        assert.ok(pointDistance(box,p.origin)>=p.radius,context);
+        assert.ok(i===0?box.left>p.origin.x:i===2?box.right<p.origin.x:i===1?box.bottom<p.origin.y-p.radius:box.top>p.origin.y+p.radius,context);
+      }
+      if(p.labels.hidden.text==='（見えない）')assert.deepEqual(p.labels.hidden.lines,['（見えない）'],context);
+      const arc=p.polylines.find(l=>l.key==='revolve'),head=p.polylines.find(l=>l.key==='revolve-head');assert.ok(arc && arc.points.length>2,context);
+      const middle=arc.points[(arc.points.length-1)/2],angle=Math.atan2(p.origin.y-middle.y,middle.x-p.origin.x)*180/Math.PI;
+      assert.ok(Math.abs(((angle%30+30)%30)-15)<1e-6,context);
+      const obstacles=[...p.lines.filter(l=>l.key==='south'),...p.polylines.filter(l=>l.key==='south-head').flatMap(l=>l.points.slice(1).map((to,i)=>({from:l.points[i],to,width:l.width})))];
+      for(const line of [arc,head])for(let i=1;i<line.points.length;i++){
+        const a=line.points[i-1],b=line.points[i];
+        for(let j=0;j<=20;j++){
+          const v={x:a.x+(b.x-a.x)*j/20,y:a.y+(b.y-a.y)*j/20},stroke=line.width*Math.max(1,u)/2;
+          assert.ok((Math.hypot(v.x-p.origin.x,v.y-p.origin.y)-p.radius-stroke)/u>=10-.01,context);
+          assert.ok((Math.hypot(v.x-p.handles[0].x,v.y-p.handles[0].y)-Math.max(size.knobRadius,21*Math.max(1,u))-stroke)/u>=4-.01,context);
+          for(const box of Object.values(boxes))assert.ok((pointDistance(box,v)-stroke)/u>=4-.01,context);
+          for(const other of obstacles){const dx=other.to.x-other.from.x,dy=other.to.y-other.from.y,t=Math.max(0,Math.min(1,((v.x-other.from.x)*dx+(v.y-other.from.y)*dy)/(dx*dx+dy*dy)));assert.ok((Math.hypot(v.x-other.from.x-t*dx,v.y-other.from.y-t*dy)-stroke-other.width*Math.max(1,u)/2)/u>=4-.01,context);}
+        }
+      }
     }
     ui.mutations.length=0;
   }
