@@ -8,6 +8,7 @@
   const matter = typeof module === 'object' && module.exports ? require('./matter.js') : root.Hikari.matter;
   const S = config.sound;
   const elec = typeof module === 'object' && module.exports ? require('./elec.js') : root.Hikari.elec;
+  const weather = typeof module === 'object' && module.exports ? require('./weather.js') : root.Hikari.weather;
   const chem = typeof module === 'object' && module.exports ? require('./chem.js') : root.Hikari.chem;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const UNITS = [
@@ -20,6 +21,7 @@
     { id: 'earth1', title: '中 1 大地の成り立ちと変化', teacher: 'E', boards: ['earth-quake', 'earth-volcano', 'earth-strata'] },
     { id: 'chem2', title: '中 2 化学変化と原子・分子', teacher: 'E', boards: ['chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat'] },
     { id: 'elec2', title: '中 2 電流とその利用', teacher: 'E', boards: ['elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet'] },
+    { id: 'weather2', title: '中 2 気象とそのはたらき', teacher: 'E', boards: ['weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front'] },
     { id: 'bio2', title: '中 2 生物の体のつくりとはたらき', teacher: 'E', boards: ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex'] },
     { id: 'life3', title: '中 3 生命の連続性', teacher: 'E', boards: ['life-division', 'life-reproduction', 'life-heredity', 'life-generations'] },
     { id: 'eco3', title: '中 3 自然と人間', teacher: 'E', boards: ['eco-pyramid', 'eco-carbon'] },
@@ -444,6 +446,46 @@
   );
 
   data.push(
+    { id: 'weather-pressure', title: '圧力', question: '同じ力でも、へこみ方がちがうのはなぜ？', heading: '力と面積とへこみ方をしらべよう',
+      intro: 'スポンジの上の板におもりをのせます。おす力と、ふれる面積を変えて、圧力とへこみ方をくらべましょう。',
+      scene: { id: 'weather-pressure-basic', kind: 'weather-pressure', elements: [{ id: 'weight', type: 'weight', newtons: 20 }], options: { area: '0.02' } },
+      controls: [ { key: 'area', label: 'ふれる面積', choices: [ { value: '0.01', label: '0.01 m²' }, { value: '0.02', label: '0.02 m²' }, { value: '0.05', label: '0.05 m²' } ] } ],
+      prompts: [
+        { id: 'pressure-1', text: '力を 50 N にして、圧力を 2500 Pa にしてみよう。', when: { all: [ { measure: 'newtons', op: 'is', value: 50 }, { measure: 'area', op: 'is', value: '0.02' } ] } },
+        { id: 'pressure-2', text: '力は 20 N のまま面積を 0.01 m² に替えて、圧力を 2000 Pa にしてみよう。', when: { all: [ { measure: 'newtons', op: 'is', value: 20 }, { measure: 'area', op: 'is', value: '0.01' } ] } },
+        { id: 'pressure-3', text: '面積を 0.05 m² に替えて、圧力を 1000 Pa にしてみよう（力は何 N？）。', when: { all: [ { measure: 'newtons', op: 'is', value: 50 }, { measure: 'area', op: 'is', value: '0.05' } ] } },
+      ],
+    },
+    { id: 'weather-humidity', title: '湿度と露点', question: '空気を冷やすと、なぜ水滴ができる？', heading: '空気を冷やして水滴ができる温度をさがそう',
+      intro: '空気がふくむことのできる水蒸気の量は、気温で決まります。気温を下げて、水滴ができはじめる温度（露点）をさがしましょう。',
+      scene: { id: 'weather-humidity-basic', kind: 'weather-humidity', elements: [{ id: 'air', type: 'air', temp: 25 }], options: { vapor: '12.8' } },
+      controls: [ { key: 'vapor', label: '水蒸気量', choices: [ { value: '6.8', label: '6.8 g/m³' }, { value: '9.4', label: '9.4 g/m³' }, { value: '12.8', label: '12.8 g/m³' }, { value: '17.3', label: '17.3 g/m³' } ] } ],
+      prompts: [
+        { id: 'humidity-1', text: '気温を 15 ℃ まで下げて、湿度を 100 % にしてみよう。', when: { all: [ { measure: 'vapor', op: 'is', value: '12.8' }, { measure: 'temp', op: 'is', value: 15 } ] } },
+        { id: 'humidity-2', text: '気温を 10 ℃ まで下げて、空気 1 m³ あたり 3.4 g の水滴をつくろう。', when: { all: [ { measure: 'vapor', op: 'is', value: '12.8' }, { measure: 'temp', op: 'is', value: 10 } ] } },
+        { id: 'humidity-3', text: '水蒸気量を 17.3 g/m³ に替えて、露点が 20 ℃ になることをたしかめよう。', when: { all: [ { measure: 'vapor', op: 'is', value: '17.3' } ] } },
+      ],
+    },
+    { id: 'weather-cloud', title: '雲のでき方', question: '空気が上がると、なぜ雲ができる？', heading: '空気のかたまりを上げて雲をつくろう',
+      intro: '空気のかたまりが上がると、膨張して温度が下がります。温度が露点まで下がると、雲ができます。高さを変えてたしかめましょう。',
+      scene: { id: 'weather-cloud-basic', kind: 'weather-cloud', elements: [{ id: 'parcel', type: 'parcel', height: 400 }], options: { ground: '25', dew: '15' } },
+      controls: [ { key: 'ground', label: '地上の気温', choices: [ { value: '20', label: '20 ℃' }, { value: '25', label: '25 ℃' }, { value: '30', label: '30 ℃' } ] }, { key: 'dew', label: '露点', choices: [ { value: '10', label: '10 ℃' }, { value: '15', label: '15 ℃' } ] } ],
+      prompts: [
+        { id: 'cloud-1', text: '高さを 1000 m にして、空気の温度を露点の 15 ℃ まで下げ、雲をつくろう。', when: { all: [ { measure: 'ground', op: 'is', value: '25' }, { measure: 'dew', op: 'is', value: '15' }, { measure: 'height', op: 'is', value: 1000 } ] } },
+        { id: 'cloud-2', text: '地上の気温を 30 ℃ に替えて、雲ができる高さが 1500 m になることをたしかめよう。', when: { all: [ { measure: 'ground', op: 'is', value: '30' }, { measure: 'dew', op: 'is', value: '15' } ] } },
+        { id: 'cloud-3', text: '地上の気温 20 ℃・露点 15 ℃ にして、高さ 500 m で雲をつくろう。', when: { all: [ { measure: 'ground', op: 'is', value: '20' }, { measure: 'dew', op: 'is', value: '15' }, { measure: 'height', op: 'is', value: 500 } ] } },
+      ],
+    },
+    { id: 'weather-front', title: '前線と天気の変化', question: '前線が通ると、天気はどう変わる？', heading: '前線が通るときの天気の変化をしらべよう',
+      intro: '寒気と暖気の境目が前線です。前線の種類と観測地点を変えて、雲・雨・気温・風の変化をくらべましょう。',
+      scene: { id: 'weather-front-basic', kind: 'weather-front', elements: [{ id: 'station', type: 'station', position: 'before' }], options: { front: 'cold' } },
+      controls: [ { key: 'front', label: '前線', choices: [ { value: 'cold', label: '寒冷前線' }, { value: 'warm', label: '温暖前線' } ] } ],
+      prompts: [
+        { id: 'front-1', text: '寒冷前線で観測地点を通過後にして、気温が 14 ℃ に下がり、風が北寄りに変わることをたしかめよう。', when: { all: [ { measure: 'front', op: 'is', value: 'cold' }, { measure: 'position', op: 'is', value: 'after' } ] } },
+        { id: 'front-2', text: '温暖前線に替えて、観測地点を雨の範囲にして、弱い雨をたしかめよう。', when: { all: [ { measure: 'front', op: 'is', value: 'warm' }, { measure: 'position', op: 'is', value: 'rain' } ] } },
+        { id: 'front-3', text: '温暖前線で観測地点を通過後にして、気温を 20 ℃ にしてみよう。', when: { all: [ { measure: 'front', op: 'is', value: 'warm' }, { measure: 'position', op: 'is', value: 'after' } ] } },
+      ],
+    },
     { id: 'elec-ohm', title: 'オームの法則', question: '電圧を大きくすると、電流はどうなる？', heading: '電圧と電流の関係をしらべよう',
       intro: '抵抗に加える電圧を変えて、流れる電流をしらべましょう。電流は、電圧 ÷ 抵抗で求められます。',
       scene: {id: 'elec-ohm-basic',kind: 'elec-ohm',elements: [{id: 'source',type: 'source',volts: 3,tried: [3]}],options: {resistor: '10'}},
@@ -566,7 +608,7 @@
     const original = data.find(board => board.id === id);
     if (!original) return null;
     const board = JSON.parse(JSON.stringify(original));
-    if (id.startsWith('elec-')) {
+    if (id.startsWith('elec-') || id.startsWith('weather-')) {
       const choices = board.controls;
       Object.defineProperty(board, 'controls', { enumerable: true, configurable: true,
         get() { return scene.validateScene(board.scene).length || board.scene.kind !== id ? [] : choices; } });
@@ -643,6 +685,16 @@
       if (!Number.isFinite(value) || !Number.isFinite(base) || base <= 0) return null;
       const result = value / base;
       return Number.isFinite(result) ? result : null;
+    }
+    if (id.startsWith('weather-')) {
+      const m = measures, expected = id === 'weather-pressure' ? weather.pressure(m.newtons, m.area) : id === 'weather-humidity' ?
+        weather.humidity(m.temp, m.vapor) : id === 'weather-cloud' ? weather.cloud(m.height, m.ground, m.dew) : weather.front(m.front, m.position);
+      if (!expected || Object.keys(expected).some(key => expected[key] !== m[key])) return [];
+      if (id === 'weather-pressure') { text('力 ' + m.newtons + ' N'); text('面積 ' + m.area + ' m²'); text('圧力 ' + m.pascals + ' Pa'); }
+      else if (id === 'weather-humidity') { text('湿度 ' + m.humidity + ' %'); text('露点 ' + m.dewPoint + ' ℃'); text('水滴になる量 ' + weather.tenthsText(m.dropletTenths) + ' g'); }
+      else if (id === 'weather-cloud') { text('高さ ' + m.height + ' m'); text('空気の温度 ' + weather.tenthsText(m.tempTenths) + ' ℃'); text('雲 ' + (m.cloud ? 'できている' : 'まだできない')); }
+      else { text('気温 ' + m.temp + ' ℃（暫定）'); text('風向 ' + m.wind); text('雨 ' + m.rain); }
+      return lines;
     }
     if (id.startsWith('elec-')) {
       const m = measures, expected = id === 'elec-ohm' ? elec.ohm(m.resistor, m.volts, m.tried) : id === 'elec-circuit' ?

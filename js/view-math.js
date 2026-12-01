@@ -145,7 +145,7 @@
     return points[points.length - 1];
   }
   // 数と単位だけを一続きに保ち、それ以外の文はブラウザで折り返す。
-  const unitTextPattern = /([−+\-]?\d+(?:\.\d+)?\s*(?:cm³|mA|A|V|Ω|W|J|g|℃|%|秒|分|個))/gu;
+  const unitTextPattern = /([−+\-]?\d+(?:\.\d+)?\s*(?:g\/m³|cm³|m²|m³|mA|Pa|N|A|V|Ω|W|J|g|m|℃|%|秒|分|個))/gu;
   function unitTextChunks(text) { return text.split(unitTextPattern).filter(Boolean); }
   function isUnitText(text) { return text.match(unitTextPattern)?.[0] === text; }
 
@@ -230,7 +230,8 @@
     }
     function fits(box, label) {
       const b = label?.bounds;
-      const gap = label?.matter || label?.spaced ? 4 * size.unitPerPx : 0;
+      // 実表示で0.01pxまでの小数誤差だけ許容する。配置座標や文字の箱は変えない。
+      const gap = label?.matter || label?.spaced ? (4 - .01) * size.unitPerPx : 0;
       const spaced = { left: box.left - gap, right: box.right + gap, top: box.top - gap, bottom: box.bottom + gap };
       return withinBoard(spaced) && !occupied.some(other => overlaps(spaced, other)) &&
         (!b || box.left >= b.x && box.right <= b.x + b.width && box.top >= b.y && box.bottom <= b.y + b.height) &&

@@ -106,6 +106,20 @@
       heaters: Object.freeze({ '6': { watts: 6, riseTenths: 8 }, '9': { watts: 9, riseTenths: 12 }, '18': { watts: 18, riseTenths: 24 } }),
       control: Object.freeze({ x: 50, y: 365, width: 200 }), forceLength: 70,
     }),
+    weather: Object.freeze({
+      newtons: Object.freeze({ min: 10, max: 50, step: 10 }), temp: Object.freeze({ min: 0, max: 30, step: 5 }),
+      height: Object.freeze({ min: 0, max: 2000, step: 100 }),
+      areas: Object.freeze({ '0.01': 100, '0.02': 50, '0.05': 20 }),
+      vapors: Object.freeze({ '6.8': 68, '9.4': 94, '12.8': 128, '17.3': 173 }),
+      saturationTenths: Object.freeze([48, 68, 94, 128, 173, 231, 304]),
+      ground: Object.freeze(['20', '25', '30']), dew: Object.freeze(['10', '15']),
+      metresPerDegree: 100, dryCoolingTenths: 10, wetCoolingTenths: 5,
+      positions: Object.freeze(['after', 'rain', 'before']),
+      fronts: Object.freeze({
+        cold: Object.freeze({ before: { temp: 22, wind: '南寄り', rain: 'なし' }, rain: { temp: 16, wind: '北寄り', rain: '強い雨' }, after: { temp: 14, wind: '北寄り', rain: 'なし' } }),
+        warm: Object.freeze({ before: { temp: 12, wind: '東寄り', rain: 'なし' }, rain: { temp: 13, wind: '東寄り', rain: '弱い雨' }, after: { temp: 20, wind: '南寄り', rain: 'なし' } }),
+      }),
+    }),
     earth: Object.freeze({
       pSpeed: 6, sSpeed: 3,
       distance: Object.freeze({ min: 30, max: 240, step: 30 }),
@@ -136,7 +150,7 @@
     colors: Object.freeze({
       ray: '#B45C00', bluePen: '#176AA3', redPen: '#B23A36', normal: '#67748B',
       green: '#216E43', paper: '#FAF7EE', blue: '#1A5CFF', background: '#EEF3FF',
-      text: '#1B2430', mutedText: '#5B6676', white: '#FFFFFF', copper: '#B87333',
+      text: '#1B2430', mutedText: '#5B6676', white: '#FFFFFF', copper: '#B87333', cloud: '#DDE1E7',
     }),
   };
   Object.freeze(api);

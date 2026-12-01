@@ -14,6 +14,9 @@
   const C = config.chem;
   const elec = typeof module === 'object' && module.exports ? require('./elec.js') : root.Hikari.elec;
   const E = config.elec;
+  const weather = typeof module === 'object' && module.exports ? require('./weather.js') : root.Hikari.weather;
+  const WEATHER = config.weather;
+  const weatherKind = kind => ['weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front'].includes(kind);
   const elecKind = kind => ['elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet'].includes(kind);
   const chemKind = kind => ['chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat'].includes(kind);
   const matterKind = kind => ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state'].includes(kind);
@@ -21,7 +24,7 @@
   const F = config.force;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const KINDS = Object.freeze(['straight', 'reflect', 'mirror-image', 'refract', 'lens', 'lens-image',
-    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat', 'elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
+    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat', 'elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet', 'weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
   const W = config.width, H = config.height, M = config.motion.margin, GAP = config.motion.gap;
   const EPS = config.criticalEpsilon;
   const DEG = 180 / Math.PI;
@@ -73,6 +76,7 @@
     if (Object.keys(scene).some(key => !['id', 'kind', 'elements', 'options'].includes(key))) errors.push('シーンに知らない項目があります');
     if (!short(scene.id)) errors.push('シーンの id を短い文字列にしてください');
     if (!KINDS.includes(scene.kind)) errors.push('kind を盤の種類から選んでください');
+    if (weatherKind(scene.kind)) return errors.concat(validateWeather(scene));
     if (elecKind(scene.kind)) return errors.concat(validateElec(scene));
     if (chemKind(scene.kind)) return errors.concat(validateChem(scene));
     if (!Array.isArray(scene.elements) || !scene.elements.length) {
@@ -196,6 +200,31 @@
 
   function empty() { return { rays: [], angles: [], images: [], marks: [], notes: [], measures: {}, sound: null, force: null, picture: null, matter: null }; }
 
+  function weatherSpec(kind) {
+    return { 'weather-pressure': ['weight', 'newtons', ['area'], 'おもりが板をおす力'],
+      'weather-humidity': ['air', 'temp', ['vapor'], '気温'], 'weather-cloud': ['parcel', 'height', ['ground', 'dew'], '高さ'],
+      'weather-front': ['station', 'position', ['front'], '観測地点'] }[kind];
+  }
+  function weatherMeasures(scene) {
+    const e = scene.elements[0], o = scene.options;
+    return scene.kind === 'weather-pressure' ? weather.pressure(e.newtons, o.area) : scene.kind === 'weather-humidity' ?
+      weather.humidity(e.temp, o.vapor) : scene.kind === 'weather-cloud' ? weather.cloud(e.height, o.ground, o.dew) : weather.front(o.front, e.position);
+  }
+  function validateWeather(scene) {
+    const errors = [], [type, field, options] = weatherSpec(scene.kind);
+    if (!record(scene.options) || options.some(key => !Object.hasOwn(scene.options, key)) ||
+        Object.keys(scene.options).some(key => !options.includes(key))) errors.push('必要な切り替えの値を入れてください');
+    if (!Array.isArray(scene.elements) || scene.elements.length !== 1 || !record(scene.elements[0])) errors.push('必要な部品を一つ入れてください');
+    else {
+      const e = scene.elements[0];
+      if (!short(e.id) || e.type !== type || Object.keys(e).some(key => !['id', 'type', field].includes(key))) errors.push('部品の id と種類と項目を確かめてください');
+    }
+    if (!errors.length && !weatherMeasures(scene)) errors.push('数値は範囲内の整数のきざみ、切り替えと地点は決められた文字列にしてください');
+    return errors;
+  }
+  function weatherValue(scene, value) {
+    const next = copy(scene); next.elements[0][weatherSpec(scene.kind)[1]] = value; return next;
+  }
   function elecMeasures(scene) {
     const o = scene.options, e = scene.elements[0];
     return scene.kind === 'elec-ohm' ? elec.ohm(o.resistor, e.volts, e.tried) : scene.kind === 'elec-circuit' ?
@@ -1035,6 +1064,214 @@
     }
   }
 
+  function traceWeather(scene, result, layout = {}) {
+    const m = result.measures = weatherMeasures(scene), kind = scene.kind;
+    const p = result.matter = { kind, rectangles: [], vessels: [], lines: [], polylines: [], points: [], labels: {}, anchors: {} };
+    const w = Math.min(600, layout.widthPx > 0 ? layout.widthPx : 600), u = 600 / w, h = 420 / u;
+    const narrow = p.narrow = w < 420, pos = (x, y) => ({ x: x * u, y: y * u });
+    const text = (key, group, x, top, value, anchor = 'start', color = 'text') => {
+      const item = { key, group, ...pos(x, top + 16), text: value, width: 600, color, attached: true, anchor };
+      p.labels[key] = item; result.marks.push(item); return item;
+    };
+    const below = (key, group, value) => Object.assign(text(key, group, 0, 0, value), { below: true });
+    const line = (key, group, x1, y1, x2, y2, color = 'text', dashed = false, width = 2) => {
+      const item = { key, group, from: pos(x1, y1), to: pos(x2, y2), color, dashed, width }; p.lines.push(item); return item;
+    };
+    const poly = (key, group, points, color = 'text', dashed = false, width = 2) => {
+      const item = { key, group, points: points.map(([x, y]) => pos(x, y)), color, dashed, width }; p.polylines.push(item); return item;
+    };
+    const rect = (key, group, x, y, width, height, fill = 'paper', opacity = 1) => {
+      const item = { key, group, ...pos(x, y), width: width * u, height: height * u, fill, opacity }; p.rectangles.push(item); return item;
+    };
+    const point = (key, group, x, y, radius = 5, color = 'bluePen') => {
+      const item = { key, group, ...pos(x, y), radius: radius * u, color }; p.points.push(item); return item;
+    };
+    const ellipse = (key, group, x, y, rx, ry, color, dashed = false) => poly(key, group,
+      Array.from({ length: 49 }, (_, i) => [x + rx * Math.cos(i * Math.PI / 24), y + ry * Math.sin(i * Math.PI / 24)]), color, dashed);
+    // 描く円弧と同じ点列を、文字の衝突判定と説明のペン先にも渡す。
+    const cloudShape = (key, left, right, bottom, roof, bump = 4) => {
+      const points = [[left, bottom(left)]], path = ['M' + left * u + ' ' + bottom(left) * u];
+      const edge = (x, y) => { points.push([x, y]); path.push('L' + x * u + ' ' + y * u); };
+      const arc = (x1, y1, x2, y2, bulge) => {
+        const length = Math.hypot(x2 - x1, y2 - y1), dx = (x2 - x1) / length, dy = (y2 - y1) / length;
+        const rx = length / 2, cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+        for (let i = 1; i <= 24; i++) {
+          const angle = Math.PI + Math.PI * i / 24, along = rx * Math.cos(angle), across = bulge * Math.sin(angle);
+          points.push([cx + along * dx - across * dy, cy + along * dy + across * dx]);
+        }
+        path.push('A' + rx * u + ' ' + bulge * u + ' ' + Math.atan2(dy, dx) * 180 / Math.PI + ' 0 1 ' + x2 * u + ' ' + y2 * u);
+      };
+      const inset = Math.min(3, (right - left) / 16), a = left + inset, b = right - inset;
+      const gap = key === 'cloud-wide' ? 1 : 5;
+      const leftBottom = Math.min(bottom(left), bottom(a)) - gap, rightBottom = Math.min(bottom(b), bottom(right)) - gap;
+      const leftTop = roof(a) + bump, rightTop = roof(b) + bump;
+      edge(a, leftBottom);
+      for (let i = 0; i < 3; i++) {
+        const y1 = leftBottom + (leftTop - leftBottom) * i / 3, y2 = leftBottom + (leftTop - leftBottom) * (i + 1) / 3;
+        arc(a, y1, a, y2, inset);
+      }
+      const count = key === 'cloud-wide' ? 8 : 3;
+      for (let i = 0; i < count; i++) {
+        const x1 = a + (b - a) * i / count, x2 = a + (b - a) * (i + 1) / count;
+        arc(x1, roof(x1) + bump, x2, roof(x2) + bump, bump);
+      }
+      for (let i = 0; i < 3; i++) {
+        const y1 = rightTop + (rightBottom - rightTop) * i / 3, y2 = rightTop + (rightBottom - rightTop) * (i + 1) / 3;
+        arc(b, y1, b, y2, inset);
+      }
+      edge(right, bottom(right)); edge(left, bottom(left)); path.push('Z');
+      return Object.assign(poly(key, 'el:cloud', points, 'normal'), { path: path.join(' '), fill: 'cloud' });
+    };
+    const arrow = (key, group, x1, y1, x2, y2, color) => {
+      line(key, group, x1, y1, x2, y2, color, false, 3);
+      const n = Math.hypot(x2 - x1, y2 - y1), ax = (x2 - x1) / n, ay = (y2 - y1) / n;
+      poly(key + '-head', group, [[x2 - 7 * ax + 4 * ay, y2 - 7 * ay - 4 * ax], [x2, y2], [x2 - 7 * ax - 4 * ay, y2 - 7 * ay + 4 * ax]], color);
+    };
+    const tick = (key, group, x, y, value, horizontal) => {
+      line(key + '-tick', group, horizontal ? x : x - 4, y, x, horizontal ? y + 10 : y);
+      Object.assign(text(key, group, horizontal ? x : x - (kind === 'weather-humidity' ? 10 : 11), horizontal ? y + 16 : y - 9.6, value, horizontal ? 'middle' : 'end'), { tick: true });
+    };
+    const note = (key, group, x, y, value, anchor = 'start', color = 'text') => narrow ? below(key, group, value) : text(key, group, x, y, value, anchor, color);
+    if (kind === 'weather-pressure') {
+      const left = 42, right = w - 42, cy = 44;
+      p.control = { ...pos(left, cy), width: (right - left) * u };
+      p.handle = pos(left + (m.newtons - 10) / 40 * (right - left), cy);
+      line('control', 'handles', left, cy, right, cy, 'normal');
+      text('control-value', 'handles', w / 2, 5, 'おもりが板をおす力 ' + m.newtons + ' N', 'middle');
+      [10, 50].forEach(n => tick('control-' + n, 'handles', n === 10 ? left : right, cy, n + ' N', true));
+      const top = 116, bottom = narrow ? h - 8 : h - 100;
+      const depth = p.dentDepth = m.pascals / 5000 * (narrow ? Math.max(50, 75 * w / 420) : 75) * u;
+      const bw = 76 + ({ '0.01': 0, '0.02': .10, '0.05': .24 })[m.area] * w, x = w * .48 - bw / 2, y = top + depth / u;
+      p.sponge = { ...pos(16, top), width: (w - 32) * u, height: (bottom - top) * u };
+      poly('sponge', 'el:sponge', [[16, top], [x, top], [x, y], [x + bw, y], [x + bw, top], [w - 16, top], [w - 16, bottom], [16, bottom], [16, top]], 'normal');
+      p.plate = rect('plate', 'el:sponge', x, y - 6, bw, 6, 'normal');
+      rect('weight', 'el:sponge', w * .48 - 32, y - 34, 64, 28, 'paper');
+      text('sponge', 'el:sponge', 24, bottom - 24, 'スポンジ');
+      text('plate', 'el:sponge', x - 26, top - 26, '板');
+      text('weight', 'el:sponge', w * .48, y - 30, 'おもり', 'middle').inside = ['weight'];
+      const fx = w * .48;
+      arrow('force', 'label:force', fx, y - 68, fx, y - 34, 'redPen');
+      note('force', 'label:force', w - 12, 88, '力 ' + m.newtons + ' N', 'end', 'redPen');
+      line('dent', 'el:dent', w - 28, top, w - 28, y, 'green');
+      [top, y].forEach((yy, i) => line('dent-end-' + i, 'el:dent', w - 33, yy, w - 23, yy, 'green'));
+      note('dent', 'el:dent', w - 40, top + 7, 'へこみ', 'end');
+      note('area', 'label:area', w / 2, bottom + 6, 'ふれる面積 ' + m.area + ' m²', 'middle', 'green');
+      const formula = '圧力 ＝ 面を垂直におす力 ÷ 力がはたらく面積';
+      const value = '圧力 ＝ ' + m.newtons + ' N ÷ ' + m.area + ' m² ＝ ' + m.pascals + ' Pa';
+      note('formula', 'label:formula', 8, h - 69, formula);
+      note('pressure', 'label:pressure', 8, h - 26, value, 'start', 'green');
+      if (!narrow && w < 500) p.labels.formula.lines = ['圧力 ＝ 面を垂直におす力 ÷ ', '力がはたらく面積'];
+      if (narrow) p.belowRows = [
+        { key: 'force', keys: ['force', 'area', 'dent'], text: '力 ' + m.newtons + ' N で、ふれる面積 ' + m.area + ' m² の板をおす（スポンジがへこむ）' },
+        { key: 'formula', text: formula }, { key: 'pressure', text: value },
+      ];
+      p.anchors.pressure = { ...pos(w / 2, h - 18), labelKeys: ['pressure'] };
+    } else if (kind === 'weather-humidity') {
+      const left = 35, right = w - 27.5, top = narrow ? 24 : 78, bottom = h - 58;
+      p.graph = { ...pos(left, bottom), width: (right - left) * u, height: (bottom - top) * u };
+      p.control = { ...p.graph };
+      const xy = (temp, tenths) => [left + temp / 30 * (right - left), bottom - tenths / 320 * (bottom - top)];
+      poly('axes', 'graph', [[left, top], [left, bottom], [right, bottom]]);
+      [10, 20, 30].forEach(n => tick('graph-y-' + n, 'graph', left, xy(0, n * 10)[1], String(n), false));
+      [0, 10, 20, 30].filter(n => n !== m.temp).forEach(n => tick('graph-x-' + n, 'graph', xy(n, 0)[0], bottom, String(n), true));
+      const tempX = xy(m.temp, 0)[0];
+      tick('temperature', 'graph-point', tempX, bottom, m.temp + ' ℃', true);
+      note('graph-x', 'graph', (left + right) / 2, h - 25, '気温〔℃〕', 'middle');
+      note('graph-y', 'graph', 8, 5, '空気 1 m³ 中の水蒸気量〔g/m³〕');
+      poly('saturation', 'graph-line', WEATHER.saturationTenths.map((v, i) => xy(i * 5, v)), 'redPen', false, 3);
+      note('saturation', 'graph-line', 8, 30, '飽和水蒸気量（暫定）', 'start', 'redPen');
+      const v = WEATHER.vapors[m.vapor], [px, py] = xy(m.temp, Math.min(v, m.saturationTenths)), vy = xy(0, v)[1], sy = xy(m.temp, m.saturationTenths)[1];
+      line('vapor', 'graph-point', left, vy, right, vy, 'bluePen', true);
+      p.current = point('current', 'graph-point', px, py, 5); p.handle = pos(px, py);
+      rect('room', 'label:room', px - 4, Math.min(vy, sy), 8, Math.abs(vy - sy), m.dropletTenths ? 'bluePen' : 'green', .25);
+      const room = m.dropletTenths ? '水滴 ' + weather.tenthsText(m.dropletTenths) + ' g' : m.roomTenths ? 'あと ' + weather.tenthsText(m.roomTenths) + ' g' : 'あと 0 g（飽和）';
+      note('room', 'label:room', w - 8, 30, room, 'end');
+      note('vapor', 'graph-point', w - 8, 54, m.vapor + ' g/m³', 'end', 'bluePen');
+      note('humidity', 'label:humidity', w - 8, 5, '湿度 ' + m.humidity + ' %', 'end');
+      const [dx, dy] = xy(m.dewPoint, v);
+      point('dew', 'label:dew', dx, dy, 4, 'green'); line('dew', 'label:dew', dx, dy, dx, bottom, 'green', true);
+      note('dew', 'label:dew', 8, 54, '露点 ' + m.dewPoint + ' ℃', 'start', 'green');
+      p.anchors.dew = { ...pos(dx, dy), labelKeys: ['dew'] };
+      if (narrow) p.belowRows = [
+        { key: 'saturation', keys: ['saturation', 'vapor'], text: '赤い線: 飽和水蒸気量（暫定）／青い破線: 今の水蒸気量 ' + m.vapor + ' g/m³' },
+        { key: 'humidity', keys: ['humidity', 'dew', 'room'], text: '湿度 ' + m.humidity + ' %・露点 ' + m.dewPoint + ' ℃・' + room },
+      ];
+    } else if (kind === 'weather-cloud') {
+      const left = 80, top = narrow ? 36 : 140, bottom = h - (narrow ? 38 : 62), x = w * (narrow ? .40 : .36);
+      const yy = height => bottom - height / 2000 * (bottom - top), py = yy(m.height), base = yy(m.baseHeight), radius = 17 + m.height / 2000 * 9;
+      p.control = { ...pos(x, bottom), height: (bottom - top) * u }; p.handle = pos(x, py);
+      const mountainLeft = w * (narrow ? .76 : .88);
+      rect('cloud-zone', 'el:cloud', left + 6, top, mountainLeft - left - 12, base - top, 'bluePen', .08);
+      Object.assign(poly('mountain', 'el:mountain', [[mountainLeft, bottom + 28], [w - 16, top], [w - 8, top], [w - 8, bottom + 28], [mountainLeft, bottom + 28]], 'normal'), { fill: 'normal', opacity: .25 });
+      text('mountain', 'el:mountain', w - 24, bottom - 4, '山', 'middle');
+      line('ground', 'el:mountain', 12, bottom + 28, w - 12, bottom + 28);
+      line('height', 'el:mountain', left, top, left, bottom, 'normal');
+      [0, 1000, 2000].forEach(n => tick('height-' + n, 'el:mountain', left, yy(n), n + ' m', false));
+      line('base', 'label:base', left + 6, base, x - radius - 6, base, 'green', true);
+      line('base-right', 'label:base', x + radius + (m.cloud ? 48 : 6), base, Math.min(mountainLeft - 6, x + radius + 48), base, 'green', true);
+      p.parcel = { ...pos(x, py), radius: radius * u };
+      ellipse('parcel', 'el:parcel', x, py, radius, radius, 'bluePen', true);
+      note('parcel', 'el:parcel', x + radius + 54, py - 24, '空気のかたまり');
+      note('height', 'el:parcel', x + radius + 54, py + 2, m.height + ' m');
+      note('temp', 'label:temp', 8, 5, '空気のかたまりの温度 ' + weather.tenthsText(m.tempTenths) + ' ℃', 'start', 'redPen');
+      note('base', 'label:base', 8, 80, '雲ができる高さ ' + m.baseHeight + ' m', 'start', 'green');
+      note('cloud-zone', 'el:cloud', w - 8, 80, '雲ができるところ', 'end');
+      note('ground', 'el:mountain', 8, h - 25, '地上の気温 ' + m.ground + ' ℃・露点 ' + m.dew + ' ℃');
+      note('rate', 'label:rate', 8, 30, m.height > m.baseHeight ? '雲の中では 100 m で 0.5 ℃ 下がる（暫定）' : '100 m で 1 ℃ 下がる（暫定）');
+      if (!narrow && w < 500 && m.height > m.baseHeight) p.labels.rate.lines = ['雲の中では 100 m で 0.5 ℃ ', '下がる（暫定）'];
+      if (m.cloud) {
+        const cx = x + radius + 20, cy = py;
+        cloudShape('cloud', cx - 22, cx + 22, () => cy + 18, () => cy - 18);
+        text('cloud', 'el:cloud', cx, cy - 9.6, '雲', 'middle');
+      }
+      p.anchors.parcel = { ...pos(x, py), labelKeys: ['parcel', 'height'] };
+      if (narrow) p.belowRows = [
+        { key: 'parcel', keys: ['parcel', 'height', 'temp'], text: '空気のかたまり: 高さ ' + m.height + ' m・温度 ' + weather.tenthsText(m.tempTenths) + ' ℃' },
+        { key: 'base', keys: ['base', 'cloud-zone'], text: '雲ができる高さ ' + m.baseHeight + ' m（緑の破線。その上が、雲ができるところ）' },
+        { key: 'ground', text: p.labels.ground.text }, { key: 'rate', text: p.labels.rate.text },
+      ];
+    } else {
+      const cold = m.front === 'cold', ground = h - (narrow ? 44 : 82), frontX = w * (cold ? .56 : .28);
+      const top = cold ? (narrow ? 30 : 84) : ground - w * .14;
+      const endX = cold ? frontX - w * .16 : w * .84;
+      const rainLeft = cold ? frontX - w * .12 : frontX + w * .05, rainRight = cold ? frontX : w * .83;
+      p.rain = { left: rainLeft * u, right: rainRight * u }; p.front = { x: frontX * u, topX: endX * u, top: top * u, bottom: ground * u };
+      p.stations = { after: w * .13 * u, rain: (rainLeft + rainRight) / 2 * u, before: w * .92 * u };
+      p.control = { ...pos(w * .13, ground), width: w * .79 * u };
+      p.handle = { x: p.stations[m.position], y: ground * u };
+      const surface = [[frontX, ground], [endX, top]];
+      poly('cold-air', 'el:air', cold ? [[12, ground], [12, top], [endX, top], [frontX, ground], [12, ground]] : [[frontX, ground], [endX, top], [w - 12, top], [w - 12, ground], [frontX, ground]], 'bluePen');
+      poly('front-surface', 'el:air', surface, 'bluePen', false, 3);
+      line('ground', 'el:ground', 12, ground, w - 12, ground);
+      text('west', 'el:ground', 8, ground + (narrow ? 18 : 44), '西'); text('east', 'el:ground', w - 8, ground + (narrow ? 18 : 44), '東', 'end');
+      note('direction', 'el:ground', w - 8, 5, '前線の進む向き →', 'end', 'ray');
+      note('front', 'label:front', 8, 30, cold ? '寒冷前線（前線面のかたむきは急）' : '温暖前線（前線面のかたむきはゆるやか）');
+      text('west-air', 'el:air', w * .17, ground - 38, cold ? '寒気' : '暖気', 'middle', cold ? 'bluePen' : 'redPen');
+      text('east-air', 'el:air', Math.min(w * .90, w - 34), ground - (cold ? 38 : w < 300 ? 33 : 34), cold ? '暖気' : '寒気', 'middle', cold ? 'redPen' : 'bluePen');
+      note('surface', 'el:air', cold ? endX - 10 : 8, cold ? top - 26 : 58, '前線面', cold ? 'end' : 'start');
+      const cx = (rainLeft + rainRight) / 2;
+      const cloudBottom = x => ground + (top - ground) * (x - frontX) / (endX - frontX) - (cold ? 0 : 8);
+      // 乱層雲は中央を厚くし、丸い両端へ細くする。前線面と雨域は動かさない。
+      const cloudTop = x => cold ? top : cloudBottom(x) - h * .10 * Math.min(1, Math.sin(Math.PI * (x - rainLeft) / (rainRight - rainLeft)) / .95) - 4;
+      const cloud = cloudShape(cold ? 'cloud-tall' : 'cloud-wide', rainLeft, rainRight, cloudBottom, cloudTop, cold ? 4 : Math.min(3, w * .005));
+      text('cloud', 'el:cloud', cx, Math.min(...cloud.points.map(point => point.y)) / u - 24, cold ? '積乱雲' : '乱層雲', 'middle');
+      for (let i = 0; i < (cold ? 4 : 8); i++) {
+        const x = rainLeft + (i + .5) / (cold ? 4 : 8) * (rainRight - rainLeft);
+        line('rain-' + i, 'el:rain', x, cloudBottom(x), x, ground, 'bluePen', true);
+      }
+      note('rain', 'el:rain', cold ? cx : w / 2, ground + 44, cold ? '強い雨（せまい範囲）' : '弱い雨（広い範囲）', 'middle', 'bluePen');
+      point('station', 'label:station', p.handle.x / u, ground, 4, 'text');
+      const position = { before: '通過前', rain: '雨の範囲', after: '通過後' }[m.position];
+      note('station', 'label:station', p.handle.x / u, ground + 20, '観測地点（' + position + '）', m.position === 'before' ? 'end' : m.position === 'after' ? 'start' : 'middle');
+      p.anchors.station = { ...p.handle, labelKeys: ['station'] };
+      if (narrow) p.belowRows = [
+        { key: 'front', keys: ['front', 'rain'], text: p.labels.front.text + ': ' + p.labels.cloud.text + 'ができ、' + p.labels.rain.text + 'がふる' },
+        { key: 'station', text: '観測地点: ' + position },
+        { key: 'surface', keys: ['surface', 'direction'], text: '青い線: 前線面／前線は西から東へ進む' },
+      ];
+    }
+  }
+
   function traceElec(scene, result, layout = {}) {
     const m = result.measures = elecMeasures(scene), kind = scene.kind;
     const p = result.matter = { kind, rectangles: [], vessels: [], lines: [], polylines: [], points: [], labels: {}, anchors: {} };
@@ -1245,6 +1482,7 @@
     const result = empty();
     const errors = validateScene(scene);
     if (errors.length) { result.notes.push('この図は表示できません', ...errors); return result; }
+    if (weatherKind(scene.kind)) { traceWeather(scene, result, layout); return result; }
     if (elecKind(scene.kind)) { traceElec(scene, result, layout); return result; }
     if (chemKind(scene.kind)) { traceChem(scene, result, layout); return result; }
     if (scene.kind === 'earth-quake') { traceQuake(scene, result); return result; }
@@ -1260,6 +1498,7 @@
 
   function handles(scene) {
     if (validateScene(scene).length) return [];
+    if (weatherKind(scene.kind)) return [{ elementId: scene.elements[0].id, handle: weatherSpec(scene.kind)[1], label: weatherSpec(scene.kind)[3], ...trace(scene).matter.handle }];
     if (elecKind(scene.kind)) return ['elec-ohm', 'elec-power'].includes(scene.kind) ? [elecHandle(scene)] : [];
     if (chemKind(scene.kind)) return scene.kind === 'chem-equation' ? [] : [{ elementId: scene.elements[0].id, handle: scene.kind === 'chem-mass' ? 'mass' : 'minutes', label: scene.kind === 'chem-mass' ? '金属の質量' : '時間', ...chemPosition(scene) }];
     if (scene.kind === 'earth-quake') return [{ elementId: part(scene, 'station').id, handle: 'distance', label: '震源からの距離',
@@ -1346,6 +1585,14 @@
 
   function stepHandle(scene, elementId, handle, key) {
     if (validateScene(scene).length) return scene;
+    if (weatherKind(scene.kind)) {
+      if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle)) return scene;
+      const vertical = handle === 'height', increase = vertical ? 'ArrowUp' : 'ArrowRight', decrease = vertical ? 'ArrowDown' : 'ArrowLeft';
+      if (![increase, decrease].includes(key)) return scene;
+      const delta = key === increase ? 1 : -1, value = scene.elements[0][handle];
+      if (handle === 'position') return weatherValue(scene, WEATHER.positions[clamp(WEATHER.positions.indexOf(value) + delta, 0, 2)]);
+      const r = WEATHER[handle]; return weatherValue(scene, clamp(value + delta * r.step, r.min, r.max));
+    }
     if (elecKind(scene.kind)) {
       if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle) || !['ArrowLeft', 'ArrowRight'].includes(key)) return scene;
       const r = E[handle]; return elecSetValue(scene, clamp(scene.elements[0][handle] + (key === 'ArrowRight' ? 1 : -1), r.min, r.max));
@@ -1378,6 +1625,17 @@
     if (!record(point) || !number(point.x) || !number(point.y)) return scene;
     if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle)) return scene;
     const next = copy(scene), e = next.elements.find(item => item.id === elementId);
+    if (weatherKind(scene.kind)) {
+      const p = trace(scene).matter, c = p.control;
+      if (handle === 'position') {
+        const x = clamp(point.x, p.stations.after, p.stations.before);
+        return weatherValue(scene, WEATHER.positions.reduce((best, key) =>
+          Math.abs(x - p.stations[key]) < Math.abs(x - p.stations[best]) ? key : best, 'after'));
+      }
+      const r = WEATHER[handle], f = handle === 'height' ? (c.y - clamp(point.y, c.y - c.height, c.y)) / c.height :
+        (clamp(point.x, c.x, c.x + c.width) - c.x) / c.width;
+      return weatherValue(scene, r.min + Math.round(f * (r.max - r.min) / r.step + EPS) * r.step);
+    }
     if (elecKind(scene.kind)) {
       const r = E[handle], l = E.control;
       return elecSetValue(scene, r.min + Math.round((clamp(point.x, l.x, l.x + l.width) - l.x) / l.width * (r.max - r.min)));
@@ -1481,6 +1739,10 @@
   }
 
   function setOption(scene, key, value) {
+    if (!validateScene(scene).length && weatherKind(scene.kind)) {
+      if (!Object.hasOwn(scene.options, key)) return scene;
+      const next = copy(scene); next.options[key] = value; return validateScene(next).length ? scene : next;
+    }
     if (!validateScene(scene).length && elecKind(scene.kind)) {
       if (!Object.hasOwn(scene.options, key)) return scene;
       const next = copy(scene); next.options[key] = value;

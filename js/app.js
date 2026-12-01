@@ -31,7 +31,9 @@
   const voiceDataEarth1 = node ? require('../content/voice-earth1.js') : root.Hikari.voiceDataEarth1;
   const scriptsElec2 = node ? require('../content/scripts-elec2.js') : root.Hikari.scriptsElec2;
   const voiceDataElec2 = node ? require('../content/voice-elec2.js') : root.Hikari.voiceDataElec2;
-  const content = { elec2: { scripts: scriptsElec2, voiceData: voiceDataElec2 }, chem2: { scripts: scriptsChem2, voiceData: voiceDataChem2 }, earth1: { scripts: scriptsEarth1, voiceData: voiceDataEarth1 }, matter1: { scripts: scriptsMatter1, voiceData: voiceDataMatter1 }, light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
+  const scriptsWeather2 = node ? require('../content/scripts-weather2.js') : root.Hikari.scriptsWeather2;
+  const voiceDataWeather2 = node ? require('../content/voice-weather2.js') : root.Hikari.voiceDataWeather2;
+  const content = { weather2: { scripts: scriptsWeather2, voiceData: voiceDataWeather2 }, elec2: { scripts: scriptsElec2, voiceData: voiceDataElec2 }, chem2: { scripts: scriptsChem2, voiceData: voiceDataChem2 }, earth1: { scripts: scriptsEarth1, voiceData: voiceDataEarth1 }, matter1: { scripts: scriptsMatter1, voiceData: voiceDataMatter1 }, light: { scripts, voiceData }, sound: { scripts: scriptsSound, voiceData: voiceDataSound },
     force: { scripts: scriptsForce, voiceData: voiceDataForce }, bio1: { scripts: scriptsBio1, voiceData: voiceDataBio1 },
     bio2: { scripts: scriptsBio2, voiceData: voiceDataBio2 }, life3: { scripts: scriptsLife3, voiceData: voiceDataLife3 }, eco3: { scripts: scriptsEco3, voiceData: voiceDataEco3 } };
   const explain = node ? require('./explain.js') : root.Hikari.explain;
@@ -63,6 +65,10 @@
     'sound-string': '白い丸で、ことじとはじく強さを動かせるよ。下の切り替えもためそう。',
     'sound-speed': '白い丸で、見る人の位置を変えられるよ。',
     'earth-quake': '右の白い丸を上下に引くと、震源からの距離を変えられるよ。',
+    'weather-pressure': '白い丸を左右に引くと、おもりが板をおす力を変えられるよ。面積は下のボタンで替えよう。',
+    'weather-humidity': '白い丸を左右に引くと、気温を変えられるよ。水蒸気量は下のボタンで替えよう。',
+    'weather-cloud': '白い丸を上下に引くと、空気のかたまりの高さを変えられるよ。下の切り替えもためそう。',
+    'weather-front': '地面の白い丸を左右に引くと、観測地点を変えられるよ。前線は下のボタンで替えよう。',
     'elec-ohm': '白い丸を左右に引くと、電源の電圧を変えられるよ。抵抗は下のボタンで替えよう。抵抗を替えると、ためした点は消えるよ。',
     'elec-circuit': '下のボタンで、つなぎ方と抵抗のならびを変えられるよ。',
     'elec-power': '白い丸を左右に引くと、電流を流す時間を変えられるよ。電熱線は下のボタンで替えよう。',
@@ -506,7 +512,7 @@
       function updateReadoutVisibility() {
         const angleStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
         const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-        const forceToken = { 'elec-ohm': 'el:ammeter', 'elec-circuit': 'label:current', 'elec-power': 'label:power', 'elec-magnet': 'label:field', 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
+        const forceToken = { 'weather-pressure': 'label:pressure', 'weather-humidity': 'label:humidity', 'weather-cloud': 'label:temp', 'weather-front': 'label:station', 'elec-ohm': 'el:ammeter', 'elec-circuit': 'label:current', 'elec-power': 'label:power', 'elec-magnet': 'label:field', 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[board.id];
         const first = (board.id.startsWith('bio-') || board.id.startsWith('life-') || board.id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) :
           angleStep >= 0 ? angleStep : labelStep >= 0 ? labelStep : steps.length - 1;
         const hidden = invalidScene || mode === 'start' || (mode === 'explain' && stepIndex < first);
