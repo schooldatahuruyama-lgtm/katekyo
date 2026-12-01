@@ -21,13 +21,13 @@
     const obstacles = handles.map(handle => ({ x: handle.x, y: handle.y, r: size.knobRadius }));
     const padding = 3 * size.unitPerPx;
     if (result.matter) {
-      obstacles.forEach(circle => { circle.r = result.matter.narrow || result.matter.kind.startsWith('elec-') ? size.knobRadius : size.hitRadius; });
+      obstacles.forEach(circle => { circle.r = result.matter.narrow || result.matter.kind.startsWith('weather-') || result.matter.kind.startsWith('elec-') ? size.knobRadius : size.hitRadius; });
       const graph = result.matter.graph;
-      const frames = [...result.matter.rectangles, ...result.matter.vessels];
+      const frames = [...result.matter.rectangles, ...result.matter.vessels].filter(frame => !(result.matter.kind.startsWith('weather-') && frame.key === 'cloud-zone'));
       result.matter.points.forEach(point => obstacles.push({ x: point.x, y: point.y, r: point.radius + padding }));
       result.marks.forEach(mark => {
-        const lines = mark.attached ? [mark.text] : math.matterTextLines(mark.text, mark.width, size.textSize);
-        const axis = graph && (result.matter.kind.startsWith('elec-') ? ['graph-y', 'graph-x'] : ['graph-y', 'graph-x', 'temperature', 'minutes']).includes(mark.key);
+        const lines = mark.lines || (mark.attached ? [mark.text] : math.matterTextLines(mark.text, mark.width, size.textSize));
+        const axis = graph && ((result.matter.kind.startsWith('weather-') || result.matter.kind.startsWith('elec-')) ? ['graph-y', 'graph-x'] : ['graph-y', 'graph-x', 'temperature', 'minutes']).includes(mark.key);
         const graphNote = graph && ['kno3', 'nacl', 'added', 'graph-crystals', 'melting', 'boiling'].includes(mark.key);
         const model = result.matter.model, caption = model && ['state', 'state-note'].includes(mark.key);
         const inside = frames.find(frame => mark.inside?.includes(frame.key) && !frame.key.endsWith('-water'));
@@ -274,7 +274,7 @@
       // 時間割を作った幅と現在の幅が違うときは、同じ手の参照を今の図へ解き直す。
       // 形・文字の順番と進み具合を保ち、毎コマの trace や DOM の作り直しはしない。
       // 化学反応式は600pxを境に表の行と凡例が変わるため、現在の幅の参照を使う。
-      if (board.scene.kind.startsWith('elec-') || board.scene.kind === 'chem-equation' ||
+      if (board.scene.kind.startsWith('weather-') || board.scene.kind.startsWith('elec-') || board.scene.kind === 'chem-equation' ||
           ['chem-mass', 'chem-decompose', 'chem-heat'].includes(board.scene.kind) &&
           !!drawingState.chemNarrow !== !!drawingResult?.matter?.narrow) {
         const runs = [];
@@ -512,8 +512,8 @@
         { 'stroke-dasharray': l.dashed ? '6 6' : 'none', 'data-matter': l.key });
       shapes.lines.forEach((l, i) => { if (!l.foreground) drawLine(l, i); });
       shapes.polylines.forEach((l, i) => {
-        const d = l.points.map((p, n) => (n ? 'L' : 'M') + p.x + ' ' + p.y).join(' ');
-        const el = svgNode('path', { d, fill: 'none', stroke: C[l.color], 'stroke-width': l.width, pathLength: 1,
+        const d = l.path || l.points.map((p, n) => (n ? 'L' : 'M') + p.x + ' ' + p.y).join(' ');
+        const el = svgNode('path', { d, fill: l.fill ? C[l.fill] : 'none', ...(l.opacity ? { 'fill-opacity': l.opacity } : {}), stroke: C[l.color], 'stroke-width': l.width, pathLength: 1,
           'stroke-dasharray': l.dashed ? '.04 .04' : 'none', 'data-matter': l.key }, art);
         animate(el, [ref('polylines', i)], p => {
           const tip = math.polylinePoint(l.points, math.ease(p));
@@ -721,8 +721,10 @@
         const axes = data.labels.flatMap((label, i) => label.axis ? [i] : []);
         if (axes.some(i => places[i].hidden)) axes.forEach(i => { places[i].hidden = true; });
         const modelBelow = data.labels.some((label, i) => label.modelGroup && places[i].hidden);
-        const rows = data.labels.flatMap((label, i) => places[i].hidden && !label.axis && !(modelBelow && label.modelGroup) ?
-          [{ key: label.id.slice(5), text: label.text, color: label.color, singleLine: !result.matter.kind.startsWith('elec-') && !result.matter.kind.startsWith('chem-') && result.matter.labels[label.id.slice(5)].below }] : []);
+        const groupedRows = result.matter.belowRows || [];
+        const groupedKeys = groupedRows.flatMap(row => row.keys || [row.key]);
+        const rows = [...groupedRows, ...data.labels.flatMap((label, i) => places[i].hidden && !label.axis && !groupedKeys.includes(label.id.slice(5)) && !(modelBelow && label.modelGroup) ?
+          [{ key: label.id.slice(5), text: label.text, color: label.color, singleLine: !result.matter.kind.startsWith('weather-') && !result.matter.kind.startsWith('elec-') && !result.matter.kind.startsWith('chem-') && result.matter.labels[label.id.slice(5)].below }] : [])];
         if (modelBelow) rows.push({ key: 'model', keys: ['model', 'state', 'state-note'],
           text: '粒のモデル: ' + result.matter.labels.state.text + '（' + result.matter.labels['state-note'].text + '）' });
         if (axes.some(i => places[i].hidden)) {
@@ -733,9 +735,10 @@
         rows.forEach(row => {
           const el = doc.createElement('p'); el.setAttribute('data-picture-below', row.key);
           el.setAttribute('data-matter-below', row.key); below.appendChild(el);
+          if (row.keys) el.setAttribute('data-matter-keys', row.keys.join(' '));
           if (row.color) el.style.color = row.color;
           if (row.singleLine) el.style.whiteSpace = 'nowrap';
-          const wrapUnits = result.matter.kind.startsWith('elec-') || result.matter.kind.startsWith('chem-');
+          const wrapUnits = result.matter.kind.startsWith('weather-') || result.matter.kind.startsWith('elec-') || result.matter.kind.startsWith('chem-');
           (row.singleLine ? [row.text] : wrapUnits ? math.unitTextChunks(row.text) : math.pictureTextChunks(row.text)).forEach((chunk, i) => {
             if (i) el.appendChild(doc.createElement('wbr'));
             const span = doc.createElement('span');
@@ -950,7 +953,7 @@
           stroke: C.text, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }, group);
         if (result.sound || result.force || result.matter) svgNode('text', { class: 'knob-mark', x: 0, y: s.textSize * .35, 'text-anchor': 'middle',
           'font-size': s.textSize, fill: C.bluePen, 'aria-hidden': 'true', 'pointer-events': 'none' }, group,
-          board.id === 'force-arrow' ? '✥' : ['amplitude', 'pluck', 'sugar', 'water'].includes(handle.handle) ? '↕' : '↔');
+          board.id === 'force-arrow' ? '✥' : ['amplitude', 'pluck', 'sugar', 'water', 'height'].includes(handle.handle) ? '↕' : '↔');
         svgNode('circle', { r: s.hitRadius, fill: 'transparent', 'pointer-events': 'all' }, group);
       });
       for (const [key, group] of handleNodes) {
@@ -1086,6 +1089,11 @@
       if (!point) return;
       if (dragging.offset) { point.x -= dragging.offset.x; point.y -= dragging.offset.y; }
       const width = svg.getBoundingClientRect().width;
+      if (board.scene.kind.startsWith('weather-')) {
+        const source = scene.trace(board.scene, { widthPx: width }).matter, target = scene.trace(board.scene).matter;
+        if (dragging.handle === 'height') point.y = target.control.y - (source.control.y - point.y) / source.control.height * target.control.height;
+        else point.x = target.control.x + (point.x - source.control.x) / source.control.width * target.control.width;
+      }
       if (width > 0 && width < 420 && ['chem-mass', 'chem-decompose', 'chem-heat'].includes(board.scene.kind)) {
         const result = scene.trace(board.scene, { widthPx: width });
         const source = result.matter.control || result.matter.graph;

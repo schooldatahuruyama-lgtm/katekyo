@@ -23,6 +23,11 @@
 
   function parseDraw(token) {
     if (typeof token !== 'string') return null;
+    if (['el:sponge', 'el:dent', 'el:mountain', 'el:parcel', 'el:cloud', 'el:ground', 'el:air', 'el:rain',
+      'label:area', 'label:pressure', 'label:room', 'label:humidity', 'label:dew', 'label:temp', 'label:rate', 'label:base', 'label:front', 'label:station',
+      'point:pressure', 'point:dew', 'point:parcel', 'point:station'].includes(token)) {
+      const [kind, arg] = token.split(':'); return { kind, arg };
+    }
     if (['el:circuit', 'el:voltmeter', 'el:ammeter', 'el:magnet', 'el:wire', 'label:current', 'label:voltage', 'label:sum', 'label:power', 'label:heat', 'label:heat-formula', 'label:field'].includes(token)) {
       const [kind, arg] = token.split(':'); return { kind, arg };
     }

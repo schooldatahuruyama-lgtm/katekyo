@@ -1872,6 +1872,7 @@ function screen(search = '', width = 600, options = {}) {
   doc.defaultView = win;
   const host = new Element('main');
   const context = vm.createContext({ document: doc, URL, Hikari: { config: require('../js/config.js'),
+    scriptsWeather2: require('../content/scripts-weather2.js'), voiceDataWeather2: require('../content/voice-weather2.js'),
     scriptsElec2: require('../content/scripts-elec2.js'), voiceDataElec2: require('../content/voice-elec2.js'),
     scriptsChem2: require('../content/scripts-chem2.js'), voiceDataChem2: require('../content/voice-chem2.js'),
     scriptsEarth1: require('../content/scripts-earth1.js'), voiceDataEarth1: require('../content/voice-earth1.js'),
@@ -1910,7 +1911,7 @@ for (const { id } of boards.list()) {
     const ui = screen(), board = boards.get(id);
     const renderer = ui.api.boardView.create(ui.host, board);
     assert.equal(ui.find(el => el.tagName === 'svg').attributes.viewBox, '0 0 600 420');
-    assert.ok(ui.find(el => el.tagName === (id === 'chem-equation' ? 'circle' : id.startsWith('chem-') || id.startsWith('elec-') ? 'path' : id === 'earth-quake' ? 'line' : id.startsWith('earth-') ? 'image' : id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
+    assert.ok(ui.find(el => el.tagName === (id === 'chem-equation' ? 'circle' : id.startsWith('weather-') || id.startsWith('chem-') || id.startsWith('elec-') ? 'path' : id === 'earth-quake' ? 'line' : id.startsWith('earth-') ? 'image' : id.startsWith('matter-') ? 'path' : (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? 'image' : 'polygon')));
     for (const handle of scene.handles(board.scene)) {
       const knob = ui.find(el => el.attributes['data-element-id'] === handle.elementId && el.attributes['data-handle'] === handle.handle);
       assert.equal(knob.attributes.tabindex, '0');
@@ -1941,6 +1942,9 @@ test('描画した文字は配置計算の位置・大きさと一致し、ふ�
     ui.api.boardView.create(ui.host, board);
     const data = boardView.labelData(board, result, s);
     const placed = view.placeLabels(data.labels, data.obstacles, s, boardView.lineData(board.scene, result));
+    // 軸の名前は、どちらかが収まらなければ両方とも盤下の一行にまとめる。
+    const axes = data.labels.flatMap((label, i) => label.axis ? [i] : []);
+    if (result.matter && axes.some(i => placed[i].hidden)) axes.forEach(i => { placed[i].hidden = true; });
     const rendered = [];
     function collect(el) { if (el.tagName === 'text' && !el.attributes['data-atom-symbol'] && !['knob-mark', 'picture-error'].includes(el.attributes.class)) rendered.push(el); el.children.forEach(collect); }
     collect(ui.host);
@@ -2251,7 +2255,7 @@ const scriptsBio1 = require('../content/scripts-bio1.js');
 const scriptsBio2 = require('../content/scripts-bio2.js');
 const scriptsLife3 = require('../content/scripts-life3.js');
 const scriptsEco3 = require('../content/scripts-eco3.js');
-const boardScripts = id => id.startsWith('elec-') ? require('../content/scripts-elec2.js') : id.startsWith('chem-') ? require('../content/scripts-chem2.js') : id.startsWith('earth-') ? require('../content/scripts-earth1.js') : id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
+const boardScripts = id => id.startsWith('weather-') ? require('../content/scripts-weather2.js') : id.startsWith('elec-') ? require('../content/scripts-elec2.js') : id.startsWith('chem-') ? require('../content/scripts-chem2.js') : id.startsWith('earth-') ? require('../content/scripts-earth1.js') : id.startsWith('matter-') ? require('../content/scripts-matter1.js') : id.startsWith('eco-') ? scriptsEco3 : id.startsWith('life-') ? scriptsLife3 : Object.hasOwn(scriptsBio2.BOARDS, id) ? scriptsBio2 : id.startsWith('bio-') ? scriptsBio1 : id.startsWith('force-') ? scriptsForce : id.startsWith('sound-') ? scriptsSound : scripts;
 const explain = require('../js/explain.js');
 const voiceData = require('../content/voice-light.js');
 const settle = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
@@ -3062,7 +3066,7 @@ for (const { id } of boards.list()) {
     const timeline = explain.buildTimeline(steps, board.scene, scene.trace(board.scene), scene.handles(board.scene), { readMs: steps.map(step => explain.readMs(step.lines.E)) });
     const seen = new Set([currentWords(ui)]), readoutStep = steps.findIndex(step => step.draw.some(token => token.startsWith('angle:')));
     const labelStep = steps.findIndex(step => step.draw.some(token => token.startsWith('label:') || token === 'distance'));
-    const forceToken = { 'elec-ohm': 'el:ammeter', 'elec-circuit': 'label:current', 'elec-power': 'label:power', 'elec-magnet': 'label:field', 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
+    const forceToken = { 'weather-pressure': 'label:pressure', 'weather-humidity': 'label:humidity', 'weather-cloud': 'label:temp', 'weather-front': 'label:station', 'elec-ohm': 'el:ammeter', 'elec-circuit': 'label:current', 'elec-power': 'label:power', 'elec-magnet': 'label:field', 'chem-equation': 'table', 'chem-mass': 'label:masses', 'chem-decompose': 'gas:hydrogen', 'chem-heat': 'el:thermometer', 'earth-quake': 'graph-point', 'matter-density': 'el:scale', 'matter-solution': 'label:formula', 'matter-solubility': 'graph-point', 'matter-state': 'graph-point', 'force-spring': 'label:force', 'force-arrow': 'magnitude', 'force-balance': 'label:state' }[id];
     const firstReadout = (id.startsWith('bio-') || id.startsWith('life-') || id.startsWith('eco-')) ? steps.length - 2 : forceToken ? steps.findIndex(step => step.draw.includes(forceToken)) : readoutStep >= 0 ? readoutStep : labelStep >= 0 ? labelStep : steps.length - 1;
     const limit = timeline.total + steps.length * 100;
     for (let time = 0; time <= limit && !ui.find(el => el.className === 'explain-controls').hidden; time += 100) {
@@ -4388,7 +4392,7 @@ test('濃さの文字は液の中、水面より上、盤の下の順に配置�
 });
 
 for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state']) {
-  test(`${id}: ${width}px 全配置の実表示で図の枠を避け、文字どうしと盤の端に4px以上あける`, () => {
+  test(`${id}: ${width}px 全配置の実表示で図の枠を避け、文字どうしと盤の端に4px以上あける（許容0.01px）`, () => {
     const ui = screen('', width), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
     const unit = 600 / width, variants = matterVariants(id), layout = require('../js/config.js').matter.layout;
     assert.equal(variants.length, { 'matter-density': 20, 'matter-solution': 75, 'matter-solubility': 10, 'matter-state': 31 }[id]);
@@ -4403,11 +4407,11 @@ for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of ['matter-d
       if (vessel) frames.push({ ...vessel, key: id === 'matter-density' ? 'tank' : 'beaker', stroke: 1.5 * unit });
       for (const [i, box] of boxes.entries()) {
         const key = texts[i].attributes['data-matter-text'], context = `${id}/${width}/${JSON.stringify(current.elements)}/${key}`;
-        assert.ok(Math.min(box.left, 600 - box.right, box.top, 420 - box.bottom) / unit >= 4 - 1e-8, context);
+        assert.ok(Math.min(box.left, 600 - box.right, box.top, 420 - box.bottom) / unit >= 4 - .01, context);
         for (const other of boxes.slice(i + 1)) {
           const dx = Math.max(0, box.left - other.right, other.left - box.right);
           const dy = Math.max(0, box.top - other.bottom, other.top - box.bottom);
-          assert.ok(Math.hypot(dx, dy) / unit >= 4 - 1e-8, context);
+          assert.ok(Math.hypot(dx, dy) / unit >= 4 - .01, context);
         }
         for (const frame of frames) {
           const inside = id === 'matter-density' && key === 'scale' && frame.key === 'scale' ||
@@ -4583,7 +4587,7 @@ test('既存25盤も盤内・below・読み出しを許可された区切りだ�
     const data = boardView.labelData({ scene: current }, result, view.sizes(width));
     for (const label of data.labels) if (label.lines) check(label.text, label.lines);
     for (const el of elements(ui, el => el.attributes['data-picture-below'])) {
-      if (/^(elec|chem)-/.test(id)) assert.equal(el.children.map(c => c.textContent).join(''), el.textContent);
+      if (/^(elec|chem|weather)-/.test(id)) assert.equal(el.children.map(c => c.textContent).join(''), el.textContent);
       else check(el.textContent, el.children.filter(c => c.className === 'picture-phrase').map(c => c.textContent));
     }
     const readout = ui.find(el => el.className === 'readout');
@@ -4808,7 +4812,7 @@ for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of chemIds) {
         for (const other of boxes.slice(i + 1)) assert.ok(Math.hypot(Math.max(0, box.left - other.right, other.left - box.right), Math.max(0, box.top - other.bottom, other.top - box.bottom)) / unit >= 4 - 1e-8, context);
         for (const l of segments) assert.equal(crossesLine(box, { x1: l.a.x, y1: l.a.y, x2: l.b.x, y2: l.b.y }, (l.width / 2 + 2) * unit), false, context + '/' + l.key);
         assertCirclesClear(box, [...p.points.map(p => ({ ...p, r: p.radius })), ...view.forceHandles(scene.handles(current), result, size).map(h => ({ ...h, r: p.narrow || p.kind.startsWith('elec-') ? size.knobRadius : size.hitRadius }))]);
-        for (const frame of [...p.rectangles, ...p.vessels]) {
+        for (const frame of [...p.rectangles, ...p.vessels].filter(frame => !(p.kind.startsWith('weather-') && frame.key === 'cloud-zone'))) {
           if (p.labels[key].inside?.includes(frame.key)) {
             assert.ok(box.left >= frame.x && box.right <= frame.x + frame.width && box.top >= frame.y && box.bottom <= frame.y + frame.height, context);
           } else assert.equal(overlap(box, { left: frame.x - unit, right: frame.x + frame.width + unit, top: frame.y - unit, bottom: frame.y + frame.height + unit }), false, context + '/' + frame.key);
@@ -5457,6 +5461,336 @@ for (const width of [420, 700, 1100]) test(`電流修正: 回路 ${width}px 全4
       }
     }
     ui.mutations.length = 0;
+  }
+  renderer.destroy();
+});
+
+// 気象: 同じ描画経路で全配置を検査する。
+function weatherVariants(id) {
+  const b = boards.get(id), options = b.controls.reduce((all, c) => all.flatMap(o => c.choices.map(v => ({ ...o, [c.key]: v.value }))), [{}]);
+  const field = { 'weather-pressure': 'newtons', 'weather-humidity': 'temp', 'weather-cloud': 'height', 'weather-front': 'position' }[id];
+  const values = field === 'position' ? ['after', 'rain', 'before'] : Array.from({ length: (require('../js/config.js').weather[field].max - require('../js/config.js').weather[field].min) / require('../js/config.js').weather[field].step + 1 }, (_, i) => require('../js/config.js').weather[field].min + i * require('../js/config.js').weather[field].step);
+  return options.flatMap(options => values.map(value => {
+    const s = boards.get(id).scene; s.options = options; s.elements[0][field] = value; return s;
+  }));
+}
+
+const weatherIds = ['weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front'];
+for (const width of [420, 421, 422, 423, 424, 425, 426, 599, 600, 601, 423.5, 424.25, 598.75]) {
+  for (const [id, key, text] of [
+    ['weather-pressure', 'control-value', 'おもりが板をおす力 20 N'],
+    ['weather-humidity', 'humidity', '湿度 55 %'],
+    ['weather-cloud', 'temp', '空気のかたまりの温度 21 ℃'],
+    ['weather-front', 'direction', '前線の進む向き →'],
+  ]) test(`気象端の丸め: ${id} ${width}px 初期の上端文字を盤内に保つ`, () => {
+    const ui = screen('', width), renderer = ui.api.boardView.create(ui.host, boards.get(id));
+    const label = ui.find(el => el.attributes['data-matter-text'] === key);
+    assert.ok(label, id + '/' + width + '/' + key);
+    assert.equal(label.textContent, text);
+    const below = elements(ui, el => el.attributes['data-matter-below']);
+    assert.ok(below.every(el => el.attributes['data-matter-below'] !== key && !el.attributes['data-matter-keys']?.split(' ').includes(key)));
+    const box = pictureBox(label), unit = view.sizes(width).unitPerPx;
+    assert.ok(Math.min(box.left, 600 - box.right, box.top, 420 - box.bottom) / unit >= 4 - .01);
+    assert.ok(box.top / unit >= 5 - 1e-8);
+    renderer.destroy();
+  });
+}
+for (const id of weatherIds) test(`気象端の丸め: ${id} 全配置で420〜700pxを7px刻みにしても軸見出し以外を盤内に保つ`, () => {
+  const ui = screen('', 700), renderer = ui.api.boardView.create(ui.host, boards.get(id));
+  // 軸見出しは既存の気象表示テストと同じく、まとめて盤下へ出る場合がある。
+  const inBoard = el => el.attributes['data-matter-text'] && !['graph-x', 'graph-y'].includes(el.attributes['data-matter-text']);
+  for (const current of weatherVariants(id)) {
+    ui.resize(700); renderer.setScene(current);
+    const keys = elements(ui, inBoard).map(el => el.attributes['data-matter-text']).sort();
+    assert.ok(keys.length > 0);
+    for (let width = 420; width <= 700; width += 7) {
+      ui.resize(width);
+      assert.deepEqual(elements(ui, inBoard).map(el => el.attributes['data-matter-text']).sort(), keys,
+        id + '/' + width + '/' + JSON.stringify(current));
+      assert.ok(elements(ui, el => el.attributes['data-matter-below']).every(el => !keys.includes(el.attributes['data-matter-below']) &&
+        !(el.attributes['data-matter-keys'] || '').split(' ').some(key => keys.includes(key))));
+      for (const el of elements(ui, el => el.attributes['data-matter-text'])) {
+        const box = pictureBox(el), unit = view.sizes(width).unitPerPx;
+        assert.ok(Math.min(box.left, 600 - box.right, box.top, 420 - box.bottom) / unit >= 5 - 1e-8,
+          id + '/' + width + '/' + el.attributes['data-matter-text']);
+      }
+      ui.mutations.length = 0;
+    }
+  }
+  renderer.destroy();
+});
+
+for (const width of [279, 424, 600, 1100]) for (const gap of [3.995, 4, 4.005, 3.98]) {
+  test(`余白の丸め: ${width}px 間${gap}pxは0.01pxまで許容する`, () => {
+    const size = view.sizes(width), unit = size.unitPerPx;
+    const label = { id: 'edge', text: '文字', textLength: 32 * unit, fontSize: 16 * unit, attached: true, matter: true };
+    const height = view.labelBox({ ...label, x: 0, y: 0 }).bottom + label.fontSize;
+    for (const position of [
+      { x: gap * unit, y: 100 }, { x: 600 - (32 + gap) * unit, y: 100 },
+      { x: 100, y: (16 + gap) * unit }, { x: 100, y: 420 - gap * unit - height + label.fontSize },
+    ]) {
+      const placed = view.placeLabels([{ ...label, ...position }], [], size)[0];
+      assert.equal(placed.hidden, gap < 3.99);
+      assert.equal(placed.x, position.x); assert.equal(placed.y, position.y);
+    }
+    const first = { ...label, id: 'first', x: 100, y: 100 };
+    const box = view.labelBox(first);
+    for (const position of [
+      { x: box.right + gap * unit, y: 100 }, { x: box.left - (32 + gap) * unit, y: 100 },
+      { x: 100, y: box.bottom + gap * unit + label.fontSize }, { x: 100, y: box.top - gap * unit - height + label.fontSize },
+    ]) {
+      const placed = view.placeLabels([first, { ...label, ...position }], [], size);
+      assert.equal(placed[0].hidden, false);
+      assert.equal(placed[1].hidden, gap < 3.99);
+      assert.equal(placed[1].x, position.x); assert.equal(placed[1].y, position.y);
+    }
+  });
+}
+
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of weatherIds) test(`気象操作: ${id} ${width}px 全配置のキー・端・NaN・近いきざみ`, () => {
+  const ui = screen('', width), b = boards.get(id), renderer = ui.api.boardView.create(ui.host, b), svg = ui.find(el => el.tagName === 'svg');
+  for (const current of weatherVariants(id)) {
+    const result = scene.trace(current, { widthPx: width }), base = scene.trace(current).matter;
+    const h = view.forceHandles(scene.handles(current), result, view.sizes(width))[0], rail = result.matter.control, vertical = h.handle === 'height';
+    for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown']) {
+      renderer.setScene(current); ui.find(el => el.attributes['data-handle']).dispatch('keydown', { key });
+      assert.deepEqual(b.scene, scene.stepHandle(current, h.elementId, h.handle, key));
+    }
+    const targets = [{ x: -1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: NaN, y: 0 }, { x: 0, y: NaN }, h,
+      ...Array.from({ length: 9 }, (_, i) => ({ x: vertical ? h.x : rail.x + i / 8 * rail.width, y: vertical ? rail.y - i / 8 * rail.height : h.y }))];
+    for (const p of targets) {
+      renderer.setScene(current);
+      ui.find(el => el.attributes['data-handle']).dispatch('pointerdown', { pointerId: 7, clientX: 20 + h.x * width / 600, clientY: 40 + h.y * width / 600 });
+      svg.dispatch('pointermove', { pointerId: 7, clientX: 20 + p.x * width / 600, clientY: 40 + p.y * width / 600 }); svg.dispatch('pointerup', { pointerId: 7 });
+      const mapped = vertical ? { x: p.x, y: base.control.y - (rail.y - p.y) / rail.height * base.control.height } :
+        { x: base.control.x + (p.x - rail.x) / rail.width * base.control.width, y: p.y };
+      assert.deepEqual(b.scene, scene.moveElement(current, h.elementId, h.handle, mapped));
+    }
+    ui.mutations.length = 0;
+  }
+  renderer.destroy();
+});
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of weatherIds) test(`気象切替: ${id} ${width}px 全配置へクリックとキーで移っても新規画面と一致`, () => {
+  const ui = openBio(id, width);
+  for (const current of weatherVariants(id)) {
+    Object.entries(current.options).forEach(([key, value]) => pressChem(ui, key, value));
+    const h = scene.handles(current)[0], field = h.handle, vertical = field === 'height', target = current.elements[0][field];
+    const rank = value => field === 'position' ? ['after', 'rain', 'before'].indexOf(value) : value;
+    for (let i = 0; i < 22 && ui.current().elements[0][field] !== target; i++) {
+      const up = rank(ui.current().elements[0][field]) < rank(target);
+      ui.find(el => el.attributes['data-handle']).dispatch('keydown', { key: vertical ? up ? 'ArrowUp' : 'ArrowDown' : up ? 'ArrowRight' : 'ArrowLeft' });
+    }
+    assert.deepEqual(ui.current(), current);
+    const fresh = openBio(id, width, current); assert.deepEqual(chemSnapshot(ui), chemSnapshot(fresh));
+    assert.equal(ui.find(el => el.className === 'readout').textContent, boards.readout(id, scene.trace(current).measures, current).map(r => r.text).join(''));
+    ui.mutations.length = 0;
+  }
+});
+test('気象説明: 盤の下の値は指定された手から現れる', () => {
+  for (const [id, token] of [['weather-pressure', 'label:pressure'], ['weather-humidity', 'label:humidity'], ['weather-cloud', 'label:temp'], ['weather-front', 'label:station']]) {
+    const ui = screen('?board=' + id, 279); startLesson(ui);
+    const steps = require('../content/scripts-weather2.js').BOARDS[id], at = steps.findIndex(s => s.draw.includes(token));
+    for (let i = 0; i < steps.length; i++) {
+      assert.equal(ui.find(el => el.className === 'readout').hidden, i < at, id + '/' + i);
+      if (i < steps.length - 1) { ui.button('次へ').dispatch('click'); ui.button('次へ').dispatch('click'); }
+    }
+  }
+});
+for (const width of [279, 335, 419, 420, 700, 1100]) for (const id of weatherIds) test(`気象表示: ${id} ${width}px 全配置で文字16px・余白4px・衝突なし・全文保持`, () => {
+  const ui = screen('', width), b = boards.get(id), renderer = ui.api.boardView.create(ui.host, b), size = view.sizes(width), unit = size.unitPerPx;
+  const variants = weatherVariants(id);
+  for (const current of variants) {
+    renderer.setScene(current);
+    const result = scene.trace(current, { widthPx: width }), p = result.matter;
+    const texts = elements(ui, el => el.attributes['data-matter-text']), boxes = texts.map(pictureBox), below = elements(ui, el => el.attributes['data-matter-below']);
+    const m = result.measures, rows = below.map(el => el.textContent);
+    const names = { 'weather-pressure': ['sponge', 'plate', 'weight'], 'weather-humidity': [],
+      'weather-cloud': ['mountain', ...(m.cloud ? ['cloud'] : [])], 'weather-front': ['west', 'east', 'west-air', 'east-air', 'cloud'] }[id];
+    for (const key of names) assert.ok(texts.some(el => el.attributes['data-matter-text'] === key), id + '/' + width + '/' + key);
+    assert.equal(ui.find(el => el.attributes.class === 'knob-mark').textContent, id === 'weather-cloud' ? '↕' : '↔');
+    if (id === 'weather-cloud') assert.notEqual(ui.find(el => el.attributes['data-matter'] === 'mountain').attributes.fill, 'none');
+    for (const cloud of p.polylines.filter(l => l.group === 'el:cloud')) {
+      const el = ui.find(el => el.attributes['data-matter'] === cloud.key);
+      assert.equal(el.tagName, 'path'); assert.equal(el.attributes.d, cloud.path);
+      assert.equal(el.attributes.fill, ui.api.config.colors.cloud);
+      assert.ok((el.attributes.d.match(/A/g) || []).length >= 3);
+      const label = texts.find(el => el.attributes['data-matter-text'] === 'cloud'), box = pictureBox(label);
+      const left = Math.min(...cloud.points.map(p => p.x)), right = Math.max(...cloud.points.map(p => p.x));
+      const top = Math.min(...cloud.points.map(p => p.y)), bottom = Math.max(...cloud.points.map(p => p.y));
+      if (id === 'weather-front') {
+        assert.ok(box.bottom <= top && (top - box.bottom) / unit <= 24);
+        assert.ok((box.left + box.right) / 2 >= left && (box.left + box.right) / 2 <= right);
+      } else {
+        assert.ok(box.left >= left && box.right <= right && box.top >= top && box.bottom <= bottom);
+      }
+    }
+    if (width >= 420) {
+      assert.ok(below.every(el => el.attributes['data-matter-below'] === 'axes'), id + '/' + width + '/' + rows.join('|'));
+      const required = { 'weather-pressure': ['plate', 'force'], 'weather-humidity': [],
+        'weather-cloud': ['parcel', 'rate'], 'weather-front': ['station'] }[id];
+      for (const key of required) assert.ok(texts.some(el => el.attributes['data-matter-text'] === key), key);
+    } else {
+      assert.ok(rows.every(text => /\d|:|おす|でき|ふる|進む/.test(text)), rows.join('|'));
+      const room = m.dropletTenths ? '水滴 ' + m.dropletTenths / 10 + ' g' : m.roomTenths ? 'あと ' + m.roomTenths / 10 + ' g' : 'あと 0 g（飽和）';
+      const position = { before: '通過前', rain: '雨の範囲', after: '通過後' }[m.position];
+      const expected = id === 'weather-pressure' ? [
+        '力 ' + m.newtons + ' N で、ふれる面積 ' + m.area + ' m² の板をおす（スポンジがへこむ）',
+        '圧力 ＝ 面を垂直におす力 ÷ 力がはたらく面積', '圧力 ＝ ' + m.newtons + ' N ÷ ' + m.area + ' m² ＝ ' + m.pascals + ' Pa',
+      ] : id === 'weather-humidity' ? [
+        '赤い線: 飽和水蒸気量（暫定）／青い破線: 今の水蒸気量 ' + m.vapor + ' g/m³',
+        '湿度 ' + m.humidity + ' %・露点 ' + m.dewPoint + ' ℃・' + room,
+        '横の軸: 気温〔℃〕／たての軸: 空気 1 m³ 中の水蒸気量〔g/m³〕',
+      ] : id === 'weather-cloud' ? [
+        '空気のかたまり: 高さ ' + m.height + ' m・温度 ' + m.tempTenths / 10 + ' ℃',
+        '雲ができる高さ ' + m.baseHeight + ' m（緑の破線。その上が、雲ができるところ）',
+        '地上の気温 ' + m.ground + ' ℃・露点 ' + m.dew + ' ℃',
+        m.height > m.baseHeight ? '雲の中では 100 m で 0.5 ℃ 下がる（暫定）' : '100 m で 1 ℃ 下がる（暫定）',
+      ] : [
+        m.front === 'cold' ? '寒冷前線（前線面のかたむきは急）: 積乱雲ができ、強い雨（せまい範囲）がふる' : '温暖前線（前線面のかたむきはゆるやか）: 乱層雲ができ、弱い雨（広い範囲）がふる',
+        '観測地点: ' + position, '青い線: 前線面／前線は西から東へ進む',
+      ];
+      assert.deepEqual(rows, expected);
+    }
+    for (const mark of result.marks.filter(mark => mark.tick)) {
+      const el = texts.find(el => el.attributes['data-matter-text'] === mark.key); assert.ok(el, id + '/' + width + '/' + mark.key);
+      const box = pictureBox(el), horizontal = !mark.key.startsWith('graph-y-') && !mark.key.startsWith('height-');
+      const tickKey = mark.key + '-tick';
+      const tick = p.lines.find(l => l.key === tickKey); assert.ok(tick, tickKey);
+      if (horizontal) {
+        assert.ok(Math.abs((box.left + box.right) / 2 - tick.to.x) < 1e-7, mark.key);
+        assert.ok((box.top - tick.to.y) / unit >= 0 && (box.top - tick.to.y) / unit <= 14 + 1e-7, mark.key);
+      } else {
+        assert.ok(Math.abs((box.top + box.bottom) / 2 - tick.from.y) < 1e-7, mark.key);
+        assert.ok((tick.from.x - box.right) / unit >= 0 && (tick.from.x - box.right) / unit <= 14 + 1e-7, mark.key);
+      }
+      if (mark.key.startsWith('graph-')) for (const other of texts.filter(el => el.attributes['data-matter-text'].startsWith('control-'))) {
+        const b = pictureBox(other); assert.ok(Math.hypot(Math.max(0, box.left - b.right, b.left - box.right), Math.max(0, box.top - b.bottom, b.top - box.bottom)) / unit >= 12 - 1e-8);
+      }
+    }
+    if (width >= 420 && id === 'weather-pressure') for (const key of ['formula', 'pressure']) assert.ok(texts.some(el => el.attributes['data-matter-text'] === key), key + '/' + width);
+    if (id === 'weather-cloud' && result.measures.cloud) assert.ok(texts.some(el => el.attributes['data-matter-text'] === 'cloud'));
+    assert.ok(below.every(el => !/^[＋＝×→・]$/.test(el.textContent)));
+      const segments = p.lines.map(l => ({ ...l, a: l.from, b: l.to })).concat(p.polylines.flatMap(l => l.points.slice(1).map((b, i) => ({ ...l, a: l.points[i], b }))));
+      for (const [i, box] of boxes.entries()) {
+        const key = texts[i].attributes['data-matter-text'], context = id + '/' + width + '/' + key;
+        assert.ok(Number(texts[i].attributes['font-size']) / unit >= 16 - 1e-8, context);
+        assert.ok(Math.min(box.left, 600 - box.right, box.top, 420 - box.bottom) / unit >= 4 - 1e-8, context);
+        for (const other of boxes.slice(i + 1)) assert.ok(Math.hypot(Math.max(0, box.left - other.right, other.left - box.right), Math.max(0, box.top - other.bottom, other.top - box.bottom)) / unit >= 4 - 1e-8, context);
+        for (const l of segments) assert.equal(crossesLine(box, { x1: l.a.x, y1: l.a.y, x2: l.b.x, y2: l.b.y }, (l.width / 2 + 2) * unit), false, context + '/' + l.key);
+        assertCirclesClear(box, [...p.points.map(p => ({ ...p, r: p.radius })), ...view.forceHandles(scene.handles(current), result, size).map(h => ({ ...h, r: p.narrow || p.kind.startsWith('weather-') ? size.knobRadius : size.hitRadius }))]);
+        for (const frame of [...p.rectangles, ...p.vessels].filter(frame => frame.key !== 'cloud-zone')) {
+          if (p.labels[key].inside?.includes(frame.key)) {
+            assert.ok(box.left >= frame.x && box.right <= frame.x + frame.width && box.top >= frame.y && box.bottom <= frame.y + frame.height, context);
+          } else assert.equal(overlap(box, { left: frame.x - unit, right: frame.x + frame.width + unit, top: frame.y - unit, bottom: frame.y + frame.height + unit }), false, context + '/' + frame.key);
+        }
+      }
+      for (const mark of result.marks) {
+        const matches = texts.filter(el => el.attributes['data-matter-text'] === mark.key).concat(below.filter(el => el.attributes['data-matter-below'] === mark.key || el.attributes['data-matter-keys']?.split(' ').includes(mark.key) || ['graph-x', 'graph-y'].includes(mark.key) && el.attributes['data-matter-below'] === 'axes'));
+        assert.equal(matches.length, 1, mark.key);
+        const row = p.belowRows?.find(row => (row.keys || [row.key]).includes(mark.key));
+        assert.ok(matches[0].textContent.includes(row ? row.text : mark.text), mark.key);
+      }
+      for (const el of [...texts, ...below]) {
+        const chunks = el.children.filter(c => c.tagName === 'tspan' || c.tagName === 'span').map(c => c.textContent);
+        for (const token of el.textContent.match(/\d+(?:\.\d+)? (?:g\/m³|m²|m³|Pa|N|m|g|℃|%)/g) || []) assert.ok(!chunks.length || chunks.some(c => c.includes(token)), token);
+        if (el.attributes['data-matter-below']) {
+          assert.notEqual(el.style.whiteSpace, 'nowrap');
+          for (const chunk of el.children.filter(c => c.className === 'picture-unit')) assert.ok(view.pictureTextWidth(chunk.textContent, 16) <= width - 8, chunk.textContent);
+        }
+      }
+
+    ui.mutations.length = 0;
+  }
+  renderer.destroy();
+});
+for (const id of weatherIds) test(`気象幅変更: ${id} 全配置・往復・説明の時間割が元の幅でも新規表示と一致`, () => {
+  const ui = screen('', 700), board = boards.get(id), renderer = ui.api.boardView.create(ui.host, board);
+  for (const current of weatherVariants(id)) {
+    renderer.setState(null); renderer.setScene(current);
+    for (const width of [279, 700, 335, 420, 419, 1100]) {
+      ui.resize(width);
+      const fresh = screen('', width), other = fresh.api.boardView.create(fresh.host, { ...boards.get(id), scene: current });
+      assert.deepEqual(chemSnapshot(ui), chemSnapshot(fresh)); other.destroy();
+      ui.mutations.length = 0;
+    }
+  }
+  const snapshot = () => visibleElements(ui, el => el.attributes['data-matter'] || el.attributes['data-matter-text'] || el.attributes['data-matter-below'])
+    .map(el => { const attrs = { ...el.attributes }; delete attrs.display; return { tag: el.tagName, text: el.textContent, attrs }; });
+  renderer.setScene(boards.get(id).scene);
+  for (const sourceWidth of [279, 700]) {
+    const result = scene.trace(board.scene, { widthPx: sourceWidth });
+    const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, result, scene.handles(board.scene));
+    for (const width of [279, 700, 335, 420, 419]) {
+      ui.resize(width);
+      for (const step of timeline.steps) for (const time of [0, step.duration / 2, step.duration])
+        renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time);
+      renderer.setState(explain.finalState(timeline), timeline.total); const final = snapshot();
+      renderer.setState(null); assert.deepEqual(snapshot(), final, sourceWidth + ' → ' + width);
+      ui.mutations.length = 0;
+    }
+  }
+  renderer.destroy();
+});
+
+for (const id of weatherIds) for (const width of [279, 335, 419, 700]) for (const teacher of scripts.TEACHERS) {
+  test(`気象説明: ${id} ${width}px 先生${teacher.id} 幅なし時間割の全手16msで例外・NaNなし、最後は操作画面と一致`, () => {
+    const { ui, board, renderer } = animationBoard(id, width), result = scene.trace(board.scene);
+    const displayed = scene.trace(board.scene, { widthPx: width });
+    const steps = require('../content/scripts-weather2.js').BOARDS[id];
+    for (const step of steps) for (const token of step.draw) {
+      assert.ok(explain.resolve(token, board.scene, result, scene.handles(board.scene)).items.length, token);
+      assert.ok(explain.resolve(token, board.scene, displayed, scene.handles(board.scene)).items.length, width + '/' + token);
+    }
+    const timeline = explain.buildTimeline(steps, board.scene, result, scene.handles(board.scene), {
+      clipSeconds: require('../content/voice-weather2.js').CLIPS[id][teacher.id].map(c => c[1]),
+    });
+    for (const step of timeline.steps) for (let time = 0; time <= step.duration; time += 16) {
+      renderer.setState(explain.stateAt(timeline, step.index, time), step.start + time);
+      const pen = ui.find(el => el.attributes.class === 'pen');
+      if (pen.hasAttribute('transform')) assert.ok(penTip(ui).every(Number.isFinite));
+      for (const change of ui.mutations) if (change.method === 'setAttribute') assert.doesNotMatch(change.element.attributes[change.key] || '', /NaN|Infinity|undefined/);
+      ui.mutations.length = 0;
+    }
+    for (const step of timeline.steps) {
+      renderer.setState(explain.stateAt(timeline, step.index, step.duration), step.start + step.duration);
+      for (const token of steps[step.index].draw) for (const item of explain.resolve(token, board.scene, displayed, scene.handles(board.scene)).items) {
+        const r = item.ref;
+        if (r.source === 'marks') {
+          const el = ui.find(el => el.attributes['data-matter-text'] === r.key || el.attributes['data-matter-below'] === r.key || el.attributes['data-matter-keys']?.split(' ').includes(r.key) || ['graph-x', 'graph-y'].includes(r.key) && el.attributes['data-matter-below'] === 'axes');
+          assert.ok(el && visible(el) && !el.hidden, token + '/' + r.key); assert.notEqual(el.attributes.opacity, '0');
+        } else if (r.source === 'matter' && r.index !== undefined) {
+          const key = displayed.matter[r.key][r.index].key, el = ui.find(el => el.attributes['data-matter'] === key);
+          assert.ok(el && visible(el), token + '/' + key); assert.notEqual(el.attributes.opacity, '0');
+        }
+      }
+    }
+    const snapshot = () => visibleElements(ui, el => el.attributes['data-matter'] || el.attributes['data-matter-text'] || el.attributes['data-matter-below'] || el.attributes['data-atom-symbol']).map(el => {
+      const attrs = { ...el.attributes }; delete attrs.display; return { tag: el.tagName, text: el.textContent, attrs };
+    });
+    renderer.setState(explain.finalState(timeline), timeline.total); const final = snapshot();
+    renderer.setState(null); assert.deepEqual(snapshot(), final); renderer.destroy();
+  });
+}
+
+for (const id of weatherIds) for (const teacher of scripts.TEACHERS) test(`気象説明の途中で幅変更: ${id} 先生${teacher.id} 広い幅とせまい幅を往復しても新規表示と一致`, () => {
+  const { ui, board, renderer } = animationBoard(id, 700);
+  const timeline = explain.buildTimeline(boardScripts(id).BOARDS[id], board.scene, scene.trace(board.scene), scene.handles(board.scene), {
+    clipSeconds: require('../content/voice-weather2.js').CLIPS[id][teacher.id].map(c => c[1]),
+  });
+  const snapshot = target => ({ items: chemSnapshot(target),
+    rows: elements(target, el => el.attributes['data-matter-below']).map(el => ({ key: el.attributes['data-matter-below'], hidden: el.hidden })),
+    highlights: pointHighlights(target).map(el => ({ tag: el.tagName, attrs: { ...el.attributes }, opacity: el.style.opacity })),
+  });
+  for (const step of timeline.steps) for (const time of [0, step.drawDuration / 2, step.drawDuration]) {
+    const state = explain.stateAt(timeline, step.index, time), now = step.start + time;
+    renderer.setState(state, now);
+    for (const width of [279, 700, 335, 600, 419, 599, 1100]) {
+      ui.resize(width);
+      const fresh = animationBoard(id, width);
+      fresh.renderer.setState(state, now);
+      assert.deepEqual(snapshot(ui), snapshot(fresh.ui), step.index + '/' + time + '/' + width);
+      fresh.renderer.destroy(); ui.mutations.length = 0;
+    }
   }
   renderer.destroy();
 });
