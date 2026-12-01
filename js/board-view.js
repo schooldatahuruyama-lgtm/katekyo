@@ -8,6 +8,7 @@
   const scene = node ? require('./scene.js') : root.Hikari.scene;
   const math = node ? require('./view-math.js') : root.Hikari.viewMath;
   const geometry = node ? require('./geometry.js') : root.Hikari.geometry;
+  const explain = node ? require('./explain.js') : root.Hikari.explain;
   const C = config.colors, W = config.width, H = config.height;
   const NS = 'http://www.w3.org/2000/svg';
   const pictureColor = tone => C[{ ink: 'text', red: 'redPen', green: 'green', gray: 'normal', orange: 'ray', blue: 'bluePen' }[tone] || 'text'];
@@ -20,12 +21,12 @@
     const obstacles = handles.map(handle => ({ x: handle.x, y: handle.y, r: size.knobRadius }));
     const padding = 3 * size.unitPerPx;
     if (result.matter) {
-      obstacles.forEach(circle => { circle.r = size.hitRadius; });
+      obstacles.forEach(circle => { circle.r = result.matter.narrow ? size.knobRadius : size.hitRadius; });
       const graph = result.matter.graph;
       const frames = [...result.matter.rectangles, ...result.matter.vessels];
       result.matter.points.forEach(point => obstacles.push({ x: point.x, y: point.y, r: point.radius + padding }));
       result.marks.forEach(mark => {
-        const lines = math.matterTextLines(mark.text, mark.width, size.textSize);
+        const lines = mark.attached ? [mark.text] : math.matterTextLines(mark.text, mark.width, size.textSize);
         const axis = graph && ['graph-y', 'graph-x', 'temperature', 'minutes'].includes(mark.key);
         const graphNote = graph && ['kno3', 'nacl', 'added', 'graph-crystals', 'melting', 'boiling'].includes(mark.key);
         const model = result.matter.model, caption = model && ['state', 'state-note'].includes(mark.key);
@@ -36,7 +37,7 @@
           top: frame.y - padding, bottom: frame.y + frame.height + padding }));
         if (axis) avoidBoxes.push({ left: graph.x - padding, right: graph.x + graph.width + padding,
           top: graph.y - graph.height - padding, bottom: graph.y + padding });
-        labels.push({ id: 'mark-' + mark.key, text: mark.text, lines, x: mark.x, y: mark.y,
+        labels.push({ id: 'mark-' + mark.key, text: mark.text, lines, x: mark.x, y: mark.y, anchor: mark.anchor, attached: mark.attached,
           textLength: Math.max(...lines.map(t => math.pictureTextWidth(t, size.textSize))),
           fontSize: size.textSize, color: C[mark.color], priority: mark.tick ? 0 : 4, tick: !!mark.tick,
           axis, below: mark.below || axis && size.unitPerPx > W / 420,
@@ -228,6 +229,8 @@
     let frameTime = now(), penPosition = null, penTime = null, penOpacity = 0;
     let penShown = false, fadeStart = frameTime, fadeFrom = 0, penEntry = null;
     let penTransfer = null;
+    let drawingResult = null, drawingHandles = [];
+    const drawingTargets = new Map();
     const handleNodes = new Map();
     function svgNode(tag, attrs = {}, parent, text) {
       const element = doc.createElementNS(NS, tag);
@@ -267,8 +270,38 @@
       animations.push({ element, keys: refs.map(refKey), update, visible, previous: null, key: false, pen: null });
     }
     function updateDrawing() {
+      let parts = drawingState.parts || [];
+      // 時間割を作った幅と現在の幅が違うときは、同じ手の参照を今の図へ解き直す。
+      // 形・文字の順番と進み具合を保ち、毎コマの trace や DOM の作り直しはしない。
+      // 化学反応式は600pxを境に表の行と凡例が変わるため、現在の幅の参照を使う。
+      if (board.scene.kind === 'chem-equation' ||
+          ['chem-mass', 'chem-decompose', 'chem-heat'].includes(board.scene.kind) &&
+          !!drawingState.chemNarrow !== !!drawingResult?.matter?.narrow) {
+        const runs = [];
+        parts.forEach(part => {
+          if (runs.at(-1)?.[0].token === part.token) runs.at(-1).push(part);
+          else runs.push([part]);
+        });
+        parts = runs.flatMap(run => {
+          const first = run[0], token = first.token;
+          if (!drawingTargets.has(token)) {
+            const groups = [];
+            for (const item of explain.resolve(token, board.scene, drawingResult, drawingHandles).items) {
+              const last = groups.at(-1);
+              if (last && last[0].type === item.type && last[0].ref.field === item.ref.field) last.push(item);
+              else groups.push([item]);
+            }
+            drawingTargets.set(token, groups);
+          }
+          const groups = drawingTargets.get(token), fraction = run.reduce((n, part) => n +
+            (typeof part.progress === 'number' && !Number.isNaN(part.progress) ? Math.max(0, Math.min(1, part.progress)) : 0), 0) / run.length;
+          return groups.map((items, i) => ({ ...first, items: items.map(item => ({ ...item,
+            key: run.some(part => (part.items || []).some(original => original.key && original.type === item.type)) })),
+            progress: Math.max(0, Math.min(1, fraction * groups.length - i)) }));
+        });
+      }
       const progress = new Map();
-      for (const part of drawingState.parts || []) {
+      for (const part of parts) {
         const p = reduced ? 1 : typeof part.progress === 'number' && !Number.isNaN(part.progress) ? Math.max(0, Math.min(1, part.progress)) : 0;
         for (const item of part.items || []) if (item.ref) {
           const key = refKey(item.ref), previous = progress.get(key);
@@ -276,7 +309,7 @@
         }
       }
       // 描画対象が変わっても、乗りかえ中は前のペン位置から今の先端へ近づける。
-      const current = (drawingState.parts || []).find(part => part.progress < 1);
+      const current = parts.find(part => part.progress < 1);
       const currentKeys = new Set((current?.items || []).map(item => refKey(item.ref)));
       let pen = null, completedTip = null;
       for (const entry of animations) {
@@ -348,7 +381,8 @@
     function growingLine(ref, a, b, color, width, sketch = false, attrs = {}) {
       const el = line(a, b, color, width, sketch, attrs);
       animate(el, [ref], p => {
-        const eased = math.ease(p), tip = { x: a.x + (b.x - a.x) * eased, y: a.y + (b.y - a.y) * eased };
+        const eased = math.ease(p), tip = p === 1 && drawingResult?.matter?.narrow ? b :
+          { x: a.x + (b.x - a.x) * eased, y: a.y + (b.y - a.y) * eased };
         attribute(el, 'x2', tip.x); attribute(el, 'y2', tip.y);
         if (sketch) attribute(el, 'filter', p === 1 ? 'url(#' + filterId + ')' : null);
         return tip;
@@ -487,8 +521,14 @@
         });
       });
       shapes.points.forEach((p, i) => {
-        const el = svgNode('circle', { cx: p.x, cy: p.y, r: p.radius, fill: C[p.color], 'data-matter': p.key }, art);
+        const el = svgNode('circle', { cx: p.x, cy: p.y, r: p.radius, fill: C[p.color], 'data-matter': p.key,
+          ...(p.atom ? { stroke: C.text, 'stroke-width': 1 } : {}) }, art);
         animate(el, [ref('points', i)]);
+        if (p.symbol) {
+          const symbol = svgNode('text', { x: p.x, y: p.y + s.textSize * .35, 'font-size': s.textSize, 'text-anchor': 'middle',
+            fill: C.text, 'data-atom-symbol': p.key }, art, p.symbol);
+          animate(symbol, [ref('points', i)]);
+        }
       });
     }
 
@@ -669,6 +709,7 @@
       let result = scene.trace(board.scene, layout);
       const s = math.sizes(width), f = s.textSize / 16;
       const rawHandles = scene.handles(board.scene), handles = math.forceHandles(rawHandles, result, s);
+      drawingResult = result; drawingHandles = rawHandles; drawingTargets.clear();
       art = artRoot; artRoot.replaceChildren(); labels.replaceChildren();
       let data = labelData(board, result, s, rawHandles);
       let places = math.placeLabels(data.labels, data.obstacles, s, lineData(board.scene, result));
@@ -677,12 +718,12 @@
         if (axes.some(i => places[i].hidden)) axes.forEach(i => { places[i].hidden = true; });
         const modelBelow = data.labels.some((label, i) => label.modelGroup && places[i].hidden);
         const rows = data.labels.flatMap((label, i) => places[i].hidden && !label.axis && !(modelBelow && label.modelGroup) ?
-          [{ key: label.id.slice(5), text: label.text, color: label.color, singleLine: result.matter.labels[label.id.slice(5)].below }] : []);
+          [{ key: label.id.slice(5), text: label.text, color: label.color, singleLine: !result.matter.kind.startsWith('chem-') && result.matter.labels[label.id.slice(5)].below }] : []);
         if (modelBelow) rows.push({ key: 'model', keys: ['model', 'state', 'state-note'],
           text: '粒のモデル: ' + result.matter.labels.state.text + '（' + result.matter.labels['state-note'].text + '）' });
         if (axes.some(i => places[i].hidden)) {
           const keys = axes.map(i => data.labels[i].id.slice(5)), x = keys.find(key => key !== 'graph-y');
-          rows.unshift({ key: 'axes', keys, text: '横の軸: ' + result.matter.labels[x].text + '／たての軸: ' + result.matter.labels['graph-y'].text });
+          rows.splice(result.matter.narrow ? rows.length : 0, 0, { key: 'axes', keys, text: '横の軸: ' + result.matter.labels[x].text + (result.matter.kind.startsWith('chem-') ? ' ／たての軸: ' : '／たての軸: ') + result.matter.labels['graph-y'].text });
         }
         below.hidden = rows.length === 0;
         rows.forEach(row => {
@@ -695,10 +736,12 @@
             const span = doc.createElement('span'); span.className = 'picture-phrase'; span.textContent = chunk; el.appendChild(span);
           });
           animate(el, (row.keys || [row.key]).map(key => ({ source: 'marks', key, field: 'text' })));
-          if (row.key === 'model') {
+          const anchors = Object.entries(result.matter.anchors).filter(([key, target]) =>
+            row.key === 'model' && key === 'model' || target.labelKeys?.some(k => (row.keys || [row.key]).includes(k)));
+          for (const [key] of anchors) {
             const highlight = doc.createElement('span'); highlight.className = 'picture-below-highlight';
             highlight.setAttribute('display', 'none'); el.appendChild(highlight);
-            animate(highlight, [{ source: 'matter', key: 'anchors', part: 'model' }], p => {
+            animate(highlight, [{ source: 'matter', key: 'anchors', part: key }], p => {
               highlight.style.opacity = String(1 - p);
             }, p => p > 0 && p < 1);
           }
@@ -984,7 +1027,14 @@
       });
       if (drawingState !== null) {
         const targets = [
-          ...Object.entries(result.matter?.anchors || {}).map(([key, target]) => ({ target, ref: { source: 'matter', key: 'anchors', part: key } })),
+          ...Object.entries(result.matter?.anchors || {}).flatMap(([key, target]) => {
+            const ref = { source: 'matter', key: 'anchors', part: key };
+            if (!target.labelKeys) return [{ target, ref }];
+            return target.labelKeys.flatMap(labelKey => {
+              const place = places[data.labels.findIndex(label => label.id === 'mark-' + labelKey)];
+              return place && !place.hidden ? [{ target: { x: place.x, y: place.y }, ref }] : [];
+            });
+          }),
           ...board.scene.elements.filter(target => Number.isFinite(target.y)).map(target => ({ target, ref: { source: 'elements', id: target.id, part: 'highlight' } })),
           ...Object.entries(result.sound || {}).flatMap(([key, value]) => {
             const target = value?.points?.[Math.floor(value.points.length / 2)] || value?.from || value;
@@ -1028,6 +1078,13 @@
       const point = math.toBoardPoint(event.clientX, event.clientY, svg.getBoundingClientRect());
       if (!point) return;
       if (dragging.offset) { point.x -= dragging.offset.x; point.y -= dragging.offset.y; }
+      const width = svg.getBoundingClientRect().width;
+      if (width > 0 && width < 420 && ['chem-mass', 'chem-decompose', 'chem-heat'].includes(board.scene.kind)) {
+        const result = scene.trace(board.scene, { widthPx: width });
+        const source = result.matter.control || result.matter.graph;
+        const target = config.chem.layout[board.scene.kind === 'chem-mass' ? 'mass' : board.scene.kind === 'chem-decompose' ? 'timer' : 'heat'];
+        point.x = target.x + (point.x - source.x) / source.width * target.width;
+      }
       event.preventDefault();
       board.scene = scene.moveElement(board.scene, dragging.elementId, dragging.handle, point);
       draw();

@@ -23,8 +23,9 @@
 
   function angleValue(value) { return Number.isFinite(value) && value >= .5 ? value : 0; }
 
-  // 力のつまみだけを矢じりの先へ離す。エンジンへは矢の先の座標を渡す。
+  // せまい化学のつまみを表示位置へ移す。力のつまみは矢じりの先へ離す。
   function forceHandles(handles, result, size) {
+    if (result.matter?.narrow) return handles.map(handle => ({ ...handle, x: result.matter.handle.x, y: result.matter.handle.y }));
     if (!result.force) return handles;
     return handles.map(handle => {
       const vector = result.force.arrow || result.force.pulls?.[handle.elementId];
@@ -242,6 +243,10 @@
       if (!label || typeof label.text !== 'string' || !label.text.trim() ||
           ![label.x, label.y, label.fontSize].every(Number.isFinite) || label.fontSize <= 0) continue;
       if (label.below) continue;
+      if (label.attached) {
+        if (fits(labelBox(label), label)) { occupied.push(labelBox(label)); placed[index].hidden = false; }
+        continue;
+      }
       // 液の中を先に探し、収まらなければ水面より上、それもだめなら盤の下へ渡す。
       if (label.matter && label.regions) {
         const own = labelBox(label), width = own.right - own.left, height = own.bottom - own.top;

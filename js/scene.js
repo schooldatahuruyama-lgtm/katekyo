@@ -10,12 +10,15 @@
   const force = typeof module === 'object' && module.exports ? require('./force.js') : root.Hikari.force;
   const matter = typeof module === 'object' && module.exports ? require('./matter.js') : root.Hikari.matter;
   const T = config.matter;
+  const chem = typeof module === 'object' && module.exports ? require('./chem.js') : root.Hikari.chem;
+  const C = config.chem;
+  const chemKind = kind => ['chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat'].includes(kind);
   const matterKind = kind => ['matter-density', 'matter-solution', 'matter-solubility', 'matter-state'].includes(kind);
   const S = config.sound;
   const F = config.force;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const KINDS = Object.freeze(['straight', 'reflect', 'mirror-image', 'refract', 'lens', 'lens-image',
-    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
+    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
   const W = config.width, H = config.height, M = config.motion.margin, GAP = config.motion.gap;
   const EPS = config.criticalEpsilon;
   const DEG = 180 / Math.PI;
@@ -67,6 +70,7 @@
     if (Object.keys(scene).some(key => !['id', 'kind', 'elements', 'options'].includes(key))) errors.push('シーンに知らない項目があります');
     if (!short(scene.id)) errors.push('シーンの id を短い文字列にしてください');
     if (!KINDS.includes(scene.kind)) errors.push('kind を盤の種類から選んでください');
+    if (chemKind(scene.kind)) return errors.concat(validateChem(scene));
     if (!Array.isArray(scene.elements) || !scene.elements.length) {
       errors.push('elements に必要な部品を入れてください');
       return errors;
@@ -187,6 +191,39 @@
   }
 
   function empty() { return { rays: [], angles: [], images: [], marks: [], notes: [], measures: {}, sound: null, force: null, picture: null, matter: null }; }
+
+  function chemMeasures(scene) {
+    const o = scene.options, e = scene.elements[0];
+    return scene.kind === 'chem-equation' ? chem.equation(o.reaction, o.a, o.b, o.c) : scene.kind === 'chem-mass' ?
+      chem.mass(o.metal, e.massTenths, e.tried) : scene.kind === 'chem-decompose' ? chem.decompose(e.minutes, o.model) : chem.heat(o.reaction, e.minutes);
+  }
+  function validateChem(scene) {
+    const kind = scene.kind, errors = [], type = kind === 'chem-equation' ? 'equation' : kind === 'chem-mass' ? 'metal' : 'timer';
+    const options = kind === 'chem-equation' ? ['reaction', 'a', 'b', 'c'] : [kind === 'chem-mass' ? 'metal' : kind === 'chem-decompose' ? 'model' : 'reaction'];
+    if (!record(scene.options) || Object.keys(scene.options).length !== options.length || options.some(k => !Object.hasOwn(scene.options, k))) errors.push('化学の切り替えを決められた項目で指定してください');
+    if (!Array.isArray(scene.elements) || scene.elements.length !== 1 || !record(scene.elements[0])) errors.push('必要な部品を1つだけ入れてください');
+    else {
+      const e = scene.elements[0], keys = ['id', 'type', ...(kind === 'chem-mass' ? ['massTenths', 'tried'] : type === 'timer' ? ['minutes'] : [])];
+      if (!short(e.id) || e.type !== type || Object.keys(e).length !== keys.length || keys.some(k => !Object.hasOwn(e, k))) errors.push('部品の種類・id・項目が正しくありません');
+      if (kind === 'chem-mass' && !Array.isArray(e.tried)) errors.push('ためした質量は配列にしてください');
+    }
+    if (!errors.length && !chemMeasures(scene)) errors.push('数値は範囲内の整数のきざみ、切り替えは決められた値にしてください。ためした点は重複なしの昇順で今の質量を含めてください');
+    return errors;
+  }
+
+  function chemRange(scene) { return scene.kind === 'chem-mass' ? C.metals[scene.options.metal] : scene.kind === 'chem-decompose' ? C.decompose : C.heat; }
+  function chemPosition(scene) {
+    const m = chemMeasures(scene), l = C.layout;
+    if (scene.kind === 'chem-mass') { const r = C.metals[m.metal]; return { x: l.mass.x + m.massTenths / r.max * l.mass.width, y: l.mass.y - m.oxygenTenths / r.maxOxygen * l.mass.height }; }
+    if (scene.kind === 'chem-decompose') return { x: l.timer.x + m.minutes / C.decompose.max * l.timer.width, y: l.timer.y };
+    return { x: l.heat.x + m.minutes / C.heat.max * l.heat.width, y: l.heat.y - m.temp / 80 * l.heat.height };
+  }
+  function chemSetValue(scene, value) {
+    const next = copy(scene), e = next.elements[0];
+    if (scene.kind === 'chem-mass') { e.massTenths = value; e.tried = [...new Set([...e.tried, value])].sort((a, b) => a - b); }
+    else e.minutes = value;
+    return next;
+  }
 
   // 線分も半直線も盤の四辺で切る。始点が盤の外でも、見える部分だけを返す。
   function ray(result, start, dir, end = Infinity, style = 'solid', role) {
@@ -709,6 +746,261 @@
     }
   }
 
+  function traceChem(scene, result, layout = {}) {
+    const m = result.measures = chemMeasures(scene), kind = scene.kind;
+    const p = result.matter = { kind, rectangles: [], vessels: [], lines: [], polylines: [], points: [], labels: {}, anchors: {} };
+    const compact = layout.widthPx > 0 && layout.widthPx < 600;
+    const label = (key, group, x, y, text, width = 250, color = 'text') => {
+      const item = { key, group, x, y, text, width, color }; p.labels[key] = item; result.marks.push(item); return item;
+    };
+    const rect = (key, group, x, y, width, height, fill = 'paper', opacity = 1) => {
+      const item = { key, group, x, y, width, height, fill, opacity }; p.rectangles.push(item); return item;
+    };
+    const line = (key, group, from, to, color = 'normal', dashed = false, width = 2) => {
+      const item = { key, group, from, to, color, dashed, width }; p.lines.push(item); return item;
+    };
+    const poly = (key, group, points, color = 'text', width = 2) => p.polylines.push({ key, group, points, color, width });
+    const point = (key, group, x, y, radius = 6, color = 'bluePen') => {
+      const item = { key, group, x, y, radius, color }; p.points.push(item); return item;
+    };
+    const molecule = (key, group, formula, x, y, scale = 1) => {
+      const positions = { 'H₂': [['H', -10, 0], ['H', 10, 0]], 'O₂': [['O', -14, 0], ['O', 14, 0]],
+        'H₂O': [['O', 0, -6], ['H', -17, 12], ['H', 17, 12]], Cu: [['Cu', 0, 0]], CuO: [['Cu', -14, 0], ['O', 14, 0]] };
+      positions[formula].forEach(([atom, dx, dy], i) => {
+        const a = C.atoms[atom], dot = point(key + '-' + i, group, x + dx * scale, y + dy * scale, a.radius * scale, a.color);
+        dot.atom = atom;
+        // 小さな丸では記号を無理に縮めず、同じ手に現れる凡例を使う。
+        dot.symbol = !compact && scale === 1 ? atom : null;
+      });
+    };
+    const legend = (group, atoms) => atoms.forEach(atom => {
+      const a = C.atoms[atom]; label('legend-' + atom, group, 20, 410,
+        { H: '白', O: '赤', Cu: '茶色' }[atom] + ' ＝ ' + a.name + ' ' + atom, 560).below = true;
+    });
+    const graph = (g, maxX, maxY, titleX, titleY, xs, ys) => {
+      p.graph = { ...g };
+      const xy = (x, y) => ({ x: g.x + x / maxX * g.width, y: g.y - y / maxY * g.height });
+      poly('axes', 'graph', [xy(0, maxY), xy(0, 0), xy(maxX, 0)]);
+      xs.forEach(([n, text]) => label('graph-x-' + n, 'graph', xy(n, 0).x - 10, g.y + 28, text, 70).tick = true);
+      ys.forEach(([n, text]) => label('graph-y-' + n, 'graph', g.x - 55, xy(0, n).y + 6, text, 50).tick = true);
+      label('graph-x', 'graph', g.x, 408, titleX, 260);
+      label('graph-y', 'graph', g.x - 14, 38, titleY, 280);
+      return xy;
+    };
+    const guides = (xy, x, y) => {
+      const here = xy(x, y); p.current = point('current', 'graph-point', here.x, here.y, 8, 'redPen');
+      line('guide-x', 'graph-point', here, xy(x, 0), 'normal', true);
+      line('guide-y', 'graph-point', here, xy(0, y), 'normal', true);
+    };
+    // せまい盤は実表示の px で余白を取り、軸の数字を移動探索に渡さない。
+    if (layout.widthPx > 0 && layout.widthPx < 420 && kind !== 'chem-equation') {
+      const w = layout.widthPx, u = config.width / w, h = config.height / u;
+      p.narrow = true;
+      const text = (key, group, x, top, value, anchor = 'start', color = 'text') => {
+        const item = label(key, group, x * u, (top + 16) * u, value, config.width, color);
+        item.attached = true; item.anchor = anchor; return item;
+      };
+      const below = (key, group, value) => { const item = text(key, group, 0, 0, value); item.below = true; return item; };
+      const pos = (x, y) => ({ x: x * u, y: y * u });
+      const segment = (key, group, x1, y1, x2, y2, color = 'normal', width = 2) =>
+        line(key, group, pos(x1, y1), pos(x2, y2), color, false, width);
+      const box = (key, group, x, y, width, height, fill = 'paper', opacity = 1) =>
+        rect(key, group, x * u, y * u, width * u, height * u, fill, opacity);
+      const narrowGraph = (left, top, maxX, maxY, xs, ys, titleX, titleY) => {
+        const g = { x: left * u, y: (h - 44) * u, width: (w - left - 24) * u, height: (h - 44 - top) * u };
+        p.graph = g;
+        const xy = (x, y) => ({ x: g.x + x / maxX * g.width, y: g.y - y / maxY * g.height });
+        poly('axes', 'graph', [xy(0, maxY), xy(0, 0), xy(maxX, 0)]);
+        xs.forEach(([n, value]) => {
+          const x = xy(n, 0).x / u, y = g.y / u;
+          segment('graph-x-tick-' + n, 'graph', x, y, x, y + 6);
+          Object.assign(text('graph-x-' + n, 'graph', x, y + 20, value, 'middle'), { tick: true });
+        });
+        ys.forEach(([n, value]) => {
+          const y = xy(0, n).y / u;
+          segment('graph-y-tick-' + n, 'graph', left - 6, y, left, y);
+          Object.assign(text('graph-y-' + n, 'graph', left - 20, y - 9.6, value, 'end'), { tick: true });
+        });
+        below('graph-x', 'graph', titleX); below('graph-y', 'graph', titleY);
+        return xy;
+      };
+      if (kind === 'chem-mass') {
+        const r = C.metals[m.metal];
+        below('masses', 'label:masses', r.name + ' ' + chem.tenthsText(m.massTenths) + ' g ＋ 酸素 ' +
+          chem.tenthsText(m.oxygenTenths) + ' g → ' + r.oxide + ' ' + chem.tenthsText(m.oxideTenths) + ' g')
+          .groups = ['el:metal', 'el:oxygen', 'el:oxide'];
+        const xy = narrowGraph(54, 56, r.max, r.maxOxygen,
+          Array.from({ length: 6 }, (_, i) => [i * r.step, chem.tenthsText(i * r.step)]),
+          [0, 2, 5].map(i => [i * r.maxOxygen / 5, chem.tenthsText(i * r.maxOxygen / 5)]),
+          r.name + 'の質量〔g〕', '結びついた酸素の質量〔g〕');
+        line('ratio-line', 'graph-line', xy(0, 0), xy(r.max, r.maxOxygen), 'bluePen', false, 3);
+        m.tried.forEach(n => { const t = xy(n, n / r.metalRatio * r.oxygenRatio); point('tried-' + n, 'graph-point', t.x, t.y); });
+        guides(xy, m.massTenths, m.oxygenTenths);
+        text('ratio', 'label:ratio', w / 2, 4, r.name + '：酸素 ＝ ' + r.metalRatio + '：' + r.oxygenRatio, 'middle', 'bluePen');
+        p.handle = { ...p.current };
+      } else if (kind === 'chem-decompose') {
+        const centers = [w / 4, w * 3 / 4], top = 29, bottom = h - 102;
+        const [left, right] = centers, tube = 26;
+        poly('apparatus', 'el:apparatus', [[left - tube, top], [left - tube, bottom + 6], [right + tube, bottom + 6],
+          [right + tube, top], [right - tube, top], [right - tube, bottom], [left + tube, bottom], [left + tube, top], [left - tube, top]].map(([x, y]) => pos(x, y)));
+        box('connector-water', 'el:apparatus', left - tube + 2, bottom + 2, right - left + 2 * tube - 4, 2, 'bluePen', .15);
+        [['hydrogen', m.hydrogenTenths, '水素', 'bluePen'], ['oxygen', m.oxygenTenths, '酸素', 'redPen']].forEach(([key, amount, name, color], i) => {
+          const x = centers[i], height = amount / 80 * (bottom - top - 4);
+          box(key + '-water', 'el:apparatus', x - tube + 2, top + 2 + height, tube * 2 - 4, bottom - top - 2 - height, 'bluePen', .15);
+          if (amount) box(key, 'gas:' + key, x - tube + 2, top + 2, tube * 2 - 4, height, color, .25);
+          for (let n = 1; n <= 8; n++) segment(key + '-tick-' + n, 'el:apparatus', x + tube - 7, top + 2 + n / 8 * (bottom - top - 4), x + tube, top + 2 + n / 8 * (bottom - top - 4));
+          text(key, 'gas:' + key, x, 4, name + ' ' + chem.tenthsText(amount) + ' cm³', 'middle', color);
+          segment(key + '-electrode', 'el:electrodes', x, bottom + 2, x, bottom + 8, 'text', 5);
+        });
+        below('electrodes', 'el:electrodes', '左の電極: 陰極（−）／右の電極: 陽極（＋）');
+        poly('wires', 'el:apparatus', [[left, bottom + 8], [w / 2 - 22, bottom + 8], [w / 2 - 22, bottom - 36],
+          [w / 2 + 22, bottom - 36], [w / 2 + 22, bottom + 8], [right, bottom + 8]].map(([x, y]) => pos(x, y)));
+        box('power', 'el:apparatus', w / 2 - 15, bottom - 41, 30, 10);
+        text('power', 'el:apparatus', w / 2, bottom - 25, '電源', 'middle');
+        below('scale', 'el:apparatus', '1 目もり ＝ 1 cm³');
+        const y = h - 44, x = 24, width = w - 48;
+        p.control = { x: x * u, y: y * u, width: width * u };
+        segment('timer-rail', 'handles', x, y, x + width, y);
+        for (let n = 0; n <= 8; n++) segment('timer-tick-' + n, 'handles', x + n / 8 * width, y - 5, x + n / 8 * width, y + 5);
+        below('timer-title', 'handles', '電流を流した時間');
+        // 時間の両端は目盛りの下、現在値はつまみの上に置く。
+        text('timer-min', 'handles', x, y + 19, '0 分', 'middle').tick = true;
+        text('timer-max', 'handles', x + width, y + 19, '8 分', 'middle').tick = true;
+        const here = x + m.minutes / 8 * width;
+        text('timer-current', 'handles', here, y - 44, m.minutes + ' 分', 'middle', 'green');
+        p.handle = pos(here, y);
+        below('decompose', 'label:decompose', '分解: 水 → 水素 ＋ 酸素');
+        if (m.model === 'show') below('model', 'model', 'モデル: 水分子 2 個 → 水素分子 2 個 ＋ 酸素分子 1 個');
+        p.anchors.gases = { ...pos(w / 2, 14), labelKeys: ['hydrogen', 'oxygen'] };
+      } else {
+        const exo = m.reaction === 'exo', color = exo ? 'redPen' : 'bluePen', x = 50, top = 36, bottom = h - 52;
+        below('mixture', 'el:beaker', 'まぜるもの: ' + (exo ? '鉄粉・活性炭 ＋ 食塩水' : '塩化アンモニウム ＋ 水酸化バリウム'));
+        below('thermometer-title', 'el:thermometer', '温度計〔℃〕');
+        box('thermometer', 'el:thermometer', x - 4, top - 5, 8, bottom - top + 5);
+        box('thermometer-liquid', 'el:thermometer', x - 2, bottom - m.temp / 80 * (bottom - top), 4, m.temp / 80 * (bottom - top), color);
+        point('thermometer-bulb', 'el:thermometer', x * u, (bottom + 4) * u, 6 * u, color);
+        for (let n = 0; n <= 80; n += 20) {
+          const y = bottom - n / 80 * (bottom - top);
+          segment('thermometer-tick-' + n, 'el:thermometer', x - 6, y, x - 4, y);
+          text('thermometer-scale-' + n, 'el:thermometer', x - 20, y - 9.6, String(n), 'end').tick = true;
+        }
+        text('heat-temperature', 'el:thermometer', x, bottom + 18, m.temp + ' ℃', 'middle', color);
+        const xy = narrowGraph(126, top, 10, 80, [0, 2, 4, 6, 8, 10].map(n => [n, String(n)]),
+          [0, 20, 40, 60, 80].map(n => [n, String(n)]), '時間〔分〕', '温度〔℃〕');
+        poly('temperatures', 'graph-line', C.heat[m.reaction].map((temp, i) => xy(i, temp)), color, 3);
+        guides(xy, m.minutes, m.temp); p.handle = { ...p.current };
+        below('provisional', 'graph', '（暫定の値）');
+        below('kind', 'label:kind', exo ? '発熱反応: 熱を出す' : '吸熱反応: 熱を吸収する');
+        p.anchors.kind = { x: 0, y: 0, labelKeys: ['kind'] };
+      }
+      return;
+    }
+    if (kind === 'chem-equation') {
+      const r = C.reactions[m.reaction], counts = [m.a, m.b, m.c], xs = [100, 290, 490];
+      r.formulas.forEach((formula, i) => {
+        label('coefficient-' + i, 'equation', xs[i] - 42, 58, String(counts[i]), 30, 'bluePen');
+        label('formula-' + i, 'equation', xs[i] - 12, 58, formula, 100);
+        for (let j = 0; j < counts[i]; j++) molecule('molecule-' + i + '-' + j, 'models', formula,
+          xs[i] + (counts[i] === 1 ? 0 : j % 2 * 74 - 37), counts[i] <= 2 ? 145 : 120 + Math.floor(j / 2) * 62);
+        label('name-' + i, 'models', xs[i] - 80, 234, r.names[i] + ' ' + counts[i] + ' 個', 170);
+      });
+      for (const [i, x] of [[1, 195], [2, 390]]) label('operator-' + i, 'equation', x - 10, 58, r.split === i ? '→' : '＋', 45);
+      const atoms = Object.keys(m.left).filter(a => m.left[a] || m.right[a]);
+      if (compact) {
+        atoms.forEach((a, i) => label('row-' + a, 'table', 20, 290 + i * 42, C.atoms[a].name + ' ' + a + ': 左 ' + m.left[a] + ' 個・右 ' + m.right[a] + ' 個 ' +
+          (m.left[a] === m.right[a] ? '○ 合う' : '× 合わない'), 560, m.left[a] === m.right[a] ? 'green' : 'redPen').below = true);
+        legend('models', atoms);
+      } else {
+        const cols = [25, 215, 350, 475];
+        for (const y of [284, 328, 370]) line('table-rule-' + y, 'table', { x: 20, y }, { x: 580, y }, 'normal', false, 1);
+        ['原子の種類', '左（反応前）', '右（反応後）', 'くらべる'].forEach((text, i) => label('header-' + i, 'table', cols[i], 274, text, i ? 120 : 180));
+        atoms.forEach((a, row) => {
+          const y = 316 + row * 42, equal = m.left[a] === m.right[a];
+          [C.atoms[a].name + ' ' + a, m.left[a] + ' 個', m.right[a] + ' 個', equal ? '○ 合う' : '× 合わない'].forEach((text, i) =>
+            label('row-' + a + '-' + i, 'table', cols[i], y, text, i ? 120 : 180, i === 3 ? equal ? 'green' : 'redPen' : 'text'));
+        });
+      }
+      label('result', 'table', 120, 403, chem.resultText(m), 460, m.balanced ? 'green' : 'redPen');
+      p.anchors.coefficients = { x: 65, y: 58, labelKeys: ['coefficient-0', 'coefficient-1', 'coefficient-2'] };
+      const mismatch = atoms.filter(a => m.left[a] !== m.right[a]);
+      p.anchors.mismatch = { x: 500, y: 350, labelKeys: m.balanced ? ['result'] : mismatch.flatMap(a => compact ? ['row-' + a] : [0, 1, 2, 3].map(i => 'row-' + a + '-' + i)) };
+    } else if (kind === 'chem-mass') {
+      const r = C.metals[m.metal];
+      label('masses-title', 'el:metal', 20, 40, '質量をくらべる', 250);
+      [m.massTenths, m.oxygenTenths, m.oxideTenths].forEach((n, i) => {
+        const x = [40, 120, 210][i], h = n * 9.6, key = ['metal', 'oxygen', 'oxide'][i], group = 'el:' + key;
+        rect(key, group, x, 340 - h, 30, h, ['copper', 'bluePen', 'normal'][i]);
+        label(key, group, x - 25, 380, [r.name, '酸素', r.oxide][i], i === 2 ? 90 : 100);
+        label(key + '-mass', i ? 'label:masses' : group, x - 20, 326 - h, chem.tenthsText(n) + ' g', 100);
+      });
+      label('plus', 'el:oxygen', 86, 270, '＋', 40); label('arrow', 'el:oxide', 170, 270, '→', 40);
+      const xy = graph(C.layout.mass, r.max, r.maxOxygen, r.name + 'の質量〔g〕', '結びついた酸素の質量〔g〕',
+        Array.from({ length: 6 }, (_, i) => [i * r.step, chem.tenthsText(i * r.step)]),
+        Array.from({ length: 6 }, (_, i) => [i * r.maxOxygen / 5, chem.tenthsText(i * r.maxOxygen / 5)]));
+      line('ratio-line', 'graph-line', xy(0, 0), xy(r.max, r.maxOxygen), 'bluePen', false, 3);
+      m.tried.forEach(n => { const t = xy(n, n / r.metalRatio * r.oxygenRatio); point('tried-' + n, 'graph-point', t.x, t.y); });
+      guides(xy, m.massTenths, m.oxygenTenths);
+      label('ratio', 'label:ratio', 320, 80, r.name + '：酸素 ＝ ' + r.metalRatio + '：' + r.oxygenRatio, 270, 'bluePen');
+    } else if (kind === 'chem-decompose') {
+      // 2本の管を下でつなぐ。目盛りは上から1 cm³ずつ。
+      poly('apparatus', 'el:apparatus', [{ x: 100, y: 80 }, { x: 100, y: 310 }, { x: 290, y: 310 }, { x: 290, y: 80 },
+        { x: 234, y: 80 }, { x: 234, y: 270 }, { x: 156, y: 270 }, { x: 156, y: 80 }, { x: 100, y: 80 }]);
+      rect('connector-water', 'el:apparatus', 102, 272, 186, 36, 'bluePen', .15);
+      [['hydrogen', 102, m.hydrogenTenths, '水素', 'bluePen'], ['oxygen', 236, m.oxygenTenths, '酸素', 'redPen']].forEach(([key, x, amount, name, color]) => {
+        const height = amount * 2.25;
+        rect(key + '-water', 'el:apparatus', x, 82 + height, 52, 188 - height, 'bluePen', .15);
+        if (amount) rect(key, 'gas:' + key, x, 82, 52, height, color, .25);
+        for (let n = 1; n <= 8; n++) line(key + '-tick-' + n, 'el:apparatus', { x: x + 40, y: 82 + n * 22.5 }, { x: x + 52, y: 82 + n * 22.5 });
+        label(key, 'gas:' + key, x - 25, 50, name + ' ' + chem.tenthsText(amount) + ' cm³', 170, color);
+        line(key + '-electrode', 'el:electrodes', { x: x + 26, y: 275 }, { x: x + 26, y: 320 }, 'text', false, 5);
+      });
+      label('cathode', 'el:electrodes', 8, 215, '陰極（−）', 90); label('anode', 'el:electrodes', 300, 215, '陽極（＋）', 85);
+      poly('wires', 'el:apparatus', [{ x: 128, y: 320 }, { x: 128, y: 355 }, { x: 262, y: 355 }, { x: 262, y: 320 }]);
+      rect('power', 'el:apparatus', 168, 338, 54, 35);
+      label('power', 'el:apparatus', 168, 404, '電源', 100);
+      label('scale', 'el:apparatus', 20, 410, '1 目もり ＝ 1 cm³', 280).below = true;
+      const l = C.layout.timer;
+      line('timer-rail', 'handles', l, { x: l.x + l.width, y: l.y });
+      for (let n = 0; n <= 8; n++) line('timer-tick-' + n, 'handles', { x: l.x + n / 8 * l.width, y: l.y - 5 }, { x: l.x + n / 8 * l.width, y: l.y + 5 });
+      label('timer-title', 'handles', 380, 40, '電流を流した時間', 210);
+      label('timer-min', 'handles', 370, 145, '0 分', 70); label('timer-max', 'handles', 530, 145, '8 分', 70);
+      label('timer-current', 'handles', 435, 180, m.minutes + ' 分', 90, 'green');
+      label('decompose', 'label:decompose', 20, 410, '分解: 水 → 水素 ＋ 酸素', 560).below = true;
+      if (m.model === 'show') {
+        rect('model-frame', 'model', 365, 200, 220, 210);
+        molecule('water-1', 'model', 'H₂O', 420, 236, .8); molecule('water-2', 'model', 'H₂O', 520, 236, .8);
+        molecule('hydrogen-1', 'model', 'H₂', 400, 338, .8); molecule('hydrogen-2', 'model', 'H₂', 450, 338, .8); molecule('oxygen-1', 'model', 'O₂', 545, 338, .8);
+        for (const [key, x, y, text, width] of [['water-model', 415, 280, '水 2 個', 150], ['model-arrow', 465, 310, '↓', 40],
+          ['model-plus', 492, 345, '＋', 40], ['hydrogen-model', 380, 390, '水素 2 個', 115], ['oxygen-model', 495, 390, '酸素 1 個', 90]]) {
+          const item = label(key, 'model', x, y, text, width); item.inside = ['model-frame']; item.below = compact;
+        }
+        legend('model', ['H', 'O']);
+      }
+      p.anchors.gases = { x: 190, y: 48, labelKeys: ['hydrogen', 'oxygen'] };
+    } else {
+      const exo = m.reaction === 'exo', color = exo ? 'redPen' : 'bluePen';
+      poly('beaker', 'el:beaker', [{ x: 30, y: 140 }, { x: 30, y: 320 }, { x: 180, y: 320 }, { x: 180, y: 140 }]);
+      p.vessels.push({ key: 'beaker', x: 30, y: 140, width: 150, height: 180 });
+      rect('mixture', 'el:beaker', 32, 210, 146, 108, 'normal', .12);
+      label('mixture', 'el:beaker', 20, 95, exo ? '鉄粉・活性炭 ＋ 食塩水' : '塩化アンモニウム ＋ 水酸化バリウム', 180);
+      rect('thermometer', 'el:thermometer', 210, 80, 20, 220);
+      rect('thermometer-liquid', 'el:thermometer', 216, 290 - m.temp * 2.5, 8, m.temp * 2.5, color);
+      point('thermometer-bulb', 'el:thermometer', 220, 302, 12, color);
+      for (let n = 0; n <= 80; n += 20) {
+        line('thermometer-tick-' + n, 'el:thermometer', { x: 230, y: 290 - n * 2.5 }, { x: 238, y: 290 - n * 2.5 });
+        label('thermometer-scale-' + n, 'el:thermometer', 244, 296 - n * 2.5, String(n), 50).tick = true;
+      }
+      label('thermometer-title', 'el:thermometer', 180, 40, '温度計〔℃〕', 140);
+      label('heat-temperature', 'el:thermometer', 80, 355, m.temp + ' ℃', 130, color);
+      const xy = graph(C.layout.heat, 10, 80, '時間〔分〕', '温度〔℃〕', [0, 2, 4, 6, 8, 10].map(n => [n, String(n)]), [0, 20, 40, 60, 80].map(n => [n, String(n)]));
+      poly('temperatures', 'graph-line', C.heat[m.reaction].map((temp, i) => xy(i, temp)), color, 3);
+      guides(xy, m.minutes, m.temp);
+      label('provisional', 'graph', 390, 315, '（暫定の値）', 190);
+      label('kind', 'label:kind', 20, 403, exo ? '発熱反応: 熱を出す' : '吸熱反応: 熱を吸収する', 300, color);
+      p.anchors.kind = { x: 145, y: 398, labelKeys: ['kind'] };
+    }
+  }
+
   function traceQuake(scene, result) {
     const m = result.measures = matter.quake(part(scene, 'station').distance), g = config.earth.graph;
     const p = result.matter = { kind: scene.kind, graph: { ...g }, rectangles: [], vessels: [], lines: [], polylines: [], points: [], labels: {}, anchors: {} };
@@ -744,6 +1036,7 @@
     const result = empty();
     const errors = validateScene(scene);
     if (errors.length) { result.notes.push('この図は表示できません', ...errors); return result; }
+    if (chemKind(scene.kind)) { traceChem(scene, result, layout); return result; }
     if (scene.kind === 'earth-quake') { traceQuake(scene, result); return result; }
     if (matterKind(scene.kind)) { traceMatter(scene, result, layout); return result; }
     if (picture.isKind(scene.kind)) { picture.trace(scene, result, layout); return result; }
@@ -757,6 +1050,7 @@
 
   function handles(scene) {
     if (validateScene(scene).length) return [];
+    if (chemKind(scene.kind)) return scene.kind === 'chem-equation' ? [] : [{ elementId: scene.elements[0].id, handle: scene.kind === 'chem-mass' ? 'mass' : 'minutes', label: scene.kind === 'chem-mass' ? '金属の質量' : '時間', ...chemPosition(scene) }];
     if (scene.kind === 'earth-quake') return [{ elementId: part(scene, 'station').id, handle: 'distance', label: '震源からの距離',
       x: config.earth.handleX, y: config.earth.graph.y - part(scene, 'station').distance / 240 * config.earth.graph.height }];
     if (matterKind(scene.kind)) return matterHandles(scene);
@@ -841,6 +1135,11 @@
 
   function stepHandle(scene, elementId, handle, key) {
     if (validateScene(scene).length) return scene;
+    if (chemKind(scene.kind)) {
+      if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle) || !['ArrowLeft', 'ArrowRight'].includes(key)) return scene;
+      const r = chemRange(scene), e = scene.elements[0], value = handle === 'mass' ? e.massTenths : e.minutes;
+      return chemSetValue(scene, clamp(value + (key === 'ArrowRight' ? r.step : -r.step), r.min, r.max));
+    }
     if (scene.kind === 'earth-quake') {
       if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle) || !['ArrowUp', 'ArrowDown'].includes(key)) return scene;
       const next = copy(scene), r = config.earth.distance;
@@ -864,6 +1163,10 @@
     if (!record(point) || !number(point.x) || !number(point.y)) return scene;
     if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle)) return scene;
     const next = copy(scene), e = next.elements.find(item => item.id === elementId);
+    if (chemKind(scene.kind)) {
+      const r = chemRange(scene), l = C.layout[scene.kind === 'chem-mass' ? 'mass' : scene.kind === 'chem-decompose' ? 'timer' : 'heat'];
+      return chemSetValue(scene, clamp(Math.round((clamp(point.x, l.x, l.x + l.width) - l.x) / l.width * r.max / r.step) * r.step, r.min, r.max));
+    }
     if (scene.kind === 'earth-quake') {
       const g = config.earth.graph, r = config.earth.distance;
       e.distance = clamp(Math.round((g.y - clamp(point.y, g.y - g.height, g.y)) / g.height * r.max / r.step) * r.step, r.min, r.max);
@@ -959,6 +1262,14 @@
   }
 
   function setOption(scene, key, value) {
+    if (!validateScene(scene).length && chemKind(scene.kind)) {
+      if (!Object.hasOwn(scene.options, key)) return scene;
+      const next = copy(scene); next.options[key] = value;
+      if (scene.kind === 'chem-mass' && key === 'metal' && typeof value === 'string' && Object.hasOwn(C.metals, value) && value !== scene.options.metal) {
+        next.elements[0].massTenths = C.metals[value].initial; next.elements[0].tried = [C.metals[value].initial];
+      }
+      return validateScene(next).length ? scene : next;
+    }
     if (!validateScene(scene).length && matterKind(scene.kind)) {
       const choices = scene.kind === 'matter-density' ? Object.keys(T.densities) : scene.kind === 'matter-solubility' ? Object.keys(T.solubilities) : [];
       if (key !== 'substance' || !choices.includes(value)) return scene;

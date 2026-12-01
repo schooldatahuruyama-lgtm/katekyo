@@ -23,6 +23,11 @@
 
   function parseDraw(token) {
     if (typeof token !== 'string') return null;
+    if (['equation', 'models', 'table', 'model'].includes(token)) return { kind: token, arg: null };
+    if (['el:metal', 'el:oxygen', 'el:oxide', 'el:apparatus', 'el:electrodes', 'el:thermometer', 'label:masses', 'label:ratio', 'label:kind',
+      'gas:hydrogen', 'gas:oxygen', 'point:gases', 'point:kind', 'point:mismatch', 'point:coefficients'].includes(token)) {
+      const [kind, arg] = token.split(':'); return { kind, arg };
+    }
     const earth = /^(graph-line|label|point):(p|s|s-arrival|duration|shape|rock|color|river|sea|gravel|sand|mud)$/.exec(token);
     if (earth && (earth[1] === 'graph-line' ? ['p', 's'].includes(earth[2]) : earth[1] === 'point' ? ['duration', 'shape', 'rock'].includes(earth[2]) : !['p', 's'].includes(earth[2]))) return { kind: earth[1], arg: earth[2] };
     const matter = /^(graph-line|label|point):(kno3|nacl|rise1|flat1|rise2|flat2|volume|formula|total|melting|boiling|model)$/.exec(token);
@@ -62,7 +67,7 @@
       if (kind === 'point' && p.anchors[arg]) add('point', { source: 'matter', key: 'anchors', part: arg });
       for (const [key, type] of [['rectangles', 'element'], ['lines', 'line'], ['polylines', 'line'], ['points', 'point']])
         p[key].forEach((item, index) => { if (item.group === token) add(type, { source: 'matter', key, index }); });
-      marks.filter(m => m.group === token).forEach(markText);
+      marks.filter(m => m.group === token || m.groups?.includes(token)).forEach(markText);
       return { kind, arg, items };
     }
 
@@ -326,7 +331,7 @@
       total += duration;
       return entry;
     });
-    return { steps: timed, total };
+    return { steps: timed, total, ...(traceResult?.matter?.narrow ? { chemNarrow: true } : {}) };
   }
 
   function clamp(value, low, high) { return Math.max(low, Math.min(high, value)); }
@@ -349,7 +354,7 @@
         parts.push({ token, kind, arg, items, progress });
       }
     }
-    return { stepIndex: index, parts, stepDone: elapsed >= current.drawDuration };
+    return { stepIndex: index, parts, stepDone: elapsed >= current.drawDuration, ...(timeline.chemNarrow ? { chemNarrow: true } : {}) };
   }
 
   function finalState(timeline) { return stateAt(timeline, timeline.steps.length - 1, Infinity); }
