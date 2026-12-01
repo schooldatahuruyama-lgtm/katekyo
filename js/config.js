@@ -162,6 +162,11 @@
       rates: Object.freeze([.5, .75, 1, 1.25, 1.5, 1.75, 2]), defaultRate: 1, maxTextLength: 75,
     }),
     motion: Object.freeze({
+      forceA: Object.freeze({ dx: 5, dy: 3 }), forceF: Object.freeze({ dx: 10, dy: 6 }), heightStep: 5,
+      newtonPairs: Object.freeze([[3, 4, 5], [4, 3, 5], [6, 8, 10], [8, 6, 10]]),
+      slopes: Object.freeze({ '10': [17, 98, 9], '20': [34, 94, 17], '30': [50, 87, 25] }),
+      methods: Object.freeze({ direct: [20, 1], pulley: [10, 2], slope: [10, 2] }),
+      seconds: Object.freeze(['2', '4', '5']), starts: Object.freeze(['10', '15', '20']), stringCm: 60,
       margin: 20, gap: 20, minFocalLength: 60, maxFocalLength: 160,
       maxMirrorTiltDeg: 40, minLength: 40, minObjectHeight: 10, maxObjectHeight: 100,
       minBeamOffset: 20, maxBeamOffset: 100, eyeSpread: 12,

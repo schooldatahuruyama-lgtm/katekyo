@@ -17,6 +17,8 @@
   const weather = typeof module === 'object' && module.exports ? require('./weather.js') : root.Hikari.weather;
   const ion = typeof module === 'object' && module.exports ? require('./ion.js') : root.Hikari.ion;
   const ION = config.ion;
+  const motion = typeof module === 'object' && module.exports ? require('./motion.js') : root.Hikari.motion;
+  const motionKind = kind => ['motion-compose', 'motion-slope', 'motion-work', 'motion-energy'].includes(kind);
   const ionKind = kind => ['ion-atom', 'ion-electrolysis', 'ion-neutral', 'ion-battery'].includes(kind);
   const WEATHER = config.weather;
   const weatherKind = kind => ['weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front'].includes(kind);
@@ -27,7 +29,7 @@
   const F = config.force;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const KINDS = Object.freeze(['straight', 'reflect', 'mirror-image', 'refract', 'lens', 'lens-image',
-    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat', 'elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet', 'weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'ion-atom', 'ion-electrolysis', 'ion-neutral', 'ion-battery', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'eco-pyramid', 'eco-carbon']);
+    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat', 'elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet', 'weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'ion-atom', 'ion-electrolysis', 'ion-neutral', 'ion-battery', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'motion-compose', 'motion-slope', 'motion-work', 'motion-energy', 'eco-pyramid', 'eco-carbon']);
   const W = config.width, H = config.height, M = config.motion.margin, GAP = config.motion.gap;
   const EPS = config.criticalEpsilon;
   const DEG = 180 / Math.PI;
@@ -79,6 +81,7 @@
     if (Object.keys(scene).some(key => !['id', 'kind', 'elements', 'options'].includes(key))) errors.push('シーンに知らない項目があります');
     if (!short(scene.id)) errors.push('シーンの id を短い文字列にしてください');
     if (!KINDS.includes(scene.kind)) errors.push('kind を盤の種類から選んでください');
+    if (motionKind(scene.kind)) return errors.concat(validateMotion(scene));
     if (ionKind(scene.kind)) return errors.concat(validateIon(scene));
     if (weatherKind(scene.kind)) return errors.concat(validateWeather(scene));
     if (elecKind(scene.kind)) return errors.concat(validateElec(scene));
@@ -203,6 +206,235 @@
   }
 
   function empty() { return { rays: [], angles: [], images: [], marks: [], notes: [], measures: {}, sound: null, force: null, picture: null, matter: null }; }
+
+  function motionMeasures(scene) {
+    const o = scene.options, e = scene.elements;
+    return scene.kind === 'motion-compose' ? motion.compose(...['a', 'b', 'f'].map(id => e.find(v => v.id === id)), o.view) :
+      scene.kind === 'motion-slope' ? motion.slope(o.angle) : scene.kind === 'motion-work' ? motion.work(o.method, o.seconds) : motion.energy(o.start, e[0].side, e[0].height);
+  }
+  function validateMotion(scene) {
+    const errors = [], kind = scene.kind;
+    const options = { 'motion-compose': ['view'], 'motion-slope': ['angle'], 'motion-work': ['method', 'seconds'], 'motion-energy': ['start'] }[kind];
+    if (!record(scene.options) || options.some(k => !Object.hasOwn(scene.options, k)) || Object.keys(scene.options).some(k => !options.includes(k))) errors.push('必要な切り替えを決められた値で入れてください');
+    const types = kind === 'motion-compose' ? { a: 'force', b: 'force', f: 'force' } : kind === 'motion-slope' ? { cart: 'cart' } : kind === 'motion-work' ? { load: 'load' } : { bob: 'bob' };
+    const fields = kind === 'motion-compose' ? ['dx', 'dy'] : kind === 'motion-energy' ? ['side', 'height'] : [];
+    if (!Array.isArray(scene.elements) || scene.elements.length !== Object.keys(types).length ||
+        Object.entries(types).some(([id, type]) => scene.elements.filter(e => record(e) && e.id === id && e.type === type).length !== 1) ||
+        scene.elements.some(e => !record(e) || Object.keys(e).some(k => !['id', 'type', ...fields].includes(k)))) errors.push('必要な部品と重ならない id を確かめてください');
+    if (!errors.length && !motionMeasures(scene)) errors.push('数値・力の向き・高さ・切り替えを決められた範囲ときざみにしてください');
+    return errors;
+  }
+
+  // 座標は表示幅で組み直し、文字の大きさと図の比例関係を保つ。
+  function traceMotion(scene, result, layout = {}) {
+    const m = result.measures = motionMeasures(scene), kind = scene.kind;
+    const p = result.matter = { kind, rectangles: [], vessels: [], lines: [], polylines: [], points: [], labels: {}, anchors: {}, handles: [] };
+    const w = Math.min(600, layout.widthPx > 0 ? layout.widthPx : 600), u = 600 / w, narrow = p.narrow = w < 420;
+    const math = typeof module === 'object' && module.exports ? require('./view-math.js') : root.Hikari.viewMath;
+    const pos = (x, y) => ({ x: x * u, y: y * u });
+    let bottom = 0;
+    const text = (key, group, x, top, value, anchor = 'start', width = w - 20, color = 'text', below = false) => {
+      const lines = math.wrapPictureText(value, width, 16);
+      const item = { key, group, ...pos(x, top + 16), text: value, lines, width: width * u, color, attached: true, anchor, below };
+      p.labels[key] = item; result.marks.push(item); if (!below) bottom = Math.max(bottom, top + lines.length * 20);
+      return item;
+    };
+    const line = (key, group, x1, y1, x2, y2, color = 'normal', dashed = false, width = 2) => {
+      const item = { key, group, from: pos(x1, y1), to: pos(x2, y2), color, dashed, width }; p.lines.push(item); bottom = Math.max(bottom, y1, y2); return item;
+    };
+    const poly = (key, group, points, color = 'normal', dashed = false) => {
+      const item = { key, group, points: points.map(([x, y]) => pos(x, y)), color, width: 2, dashed }; p.polylines.push(item); bottom = Math.max(bottom, ...points.map(v => v[1])); return item;
+    };
+    const rect = (key, group, x, y, width, height, fill = 'paper', opacity = 1) => {
+      const item = { key, group, ...pos(x, y), width: width * u, height: height * u, fill, opacity }; p.rectangles.push(item); bottom = Math.max(bottom, y + height); return item;
+    };
+    const point = (key, group, x, y, radius = 4, color = 'text') => {
+      const item = { key, group, ...pos(x, y), radius: radius * u, color }; p.points.push(item); bottom = Math.max(bottom, y + radius); return item;
+    };
+    const arrow = (key, group, x, y, dx, dy, color) => {
+      if (!dx && !dy) return;
+      line(key, group, x, y, x + dx, y + dy, color, false, 3);
+      const length = Math.hypot(dx, dy), a = dx / length, b = dy / length, head = Math.min(8, length * .4);
+      poly(key + '-head', group, [[x + dx - head * a + 4 * b, y + dy - head * b - 4 * a], [x + dx, y + dy], [x + dx - head * a - 4 * b, y + dy - head * b + 4 * a]], color);
+    };
+    const knob = (id, handle, x, y, label) => { p.handles.push({ elementId: id, handle, ...pos(x, y), label }); bottom = Math.max(bottom, y + 15); };
+    const anchor = (key, x, y, labelKeys) => { p.anchors[key] = { ...pos(x, y), labelKeys }; };
+    const tick = (key, group, x, top, value, align = 'end') => { text(key, group, x, top, String(value), align, 55).tick = true; };
+    if (kind === 'motion-compose') {
+      const compose = m.view === 'compose', vectors = compose ? [m.a, m.b, m.resultant] : [{ dx: m.f.dx, dy: 0 }, { dx: 0, dy: m.f.dy }, m.f];
+      const same = compose && m.a.dx * m.b.dy === m.a.dy * m.b.dx;
+      const cell = Math.min(40, (w - 90) / 10), ox = 42, oy = 160 + 6 * cell;
+      p.grid = { ...pos(ox, oy), cell: cell * u };
+      for (let i = 0; i <= 10; i++) line('grid-x-' + i, 'el:grid', ox + i * cell, oy, ox + i * cell, oy - 6 * cell, 'cloud', false, 1);
+      for (let i = 0; i <= 6; i++) line('grid-y-' + i, 'el:grid', ox, oy - i * cell, ox + 10 * cell, oy - i * cell, 'cloud', false, 1);
+      point('origin', 'el:grid', ox, oy);
+      text('origin', 'el:grid', 10, oy + 35, '作用点');
+      text('scale', 'el:grid', w - 10, oy + 35, '1 目もり ＝ 1 N', 'end');
+      const keys = compose ? ['a', 'b', 'resultant'] : ['fx', 'fy', 'f'];
+      const names = compose ? ['力 A', '力 B', '合力'] : ['分力（右へ）', '分力（上へ）', 'もとの力'];
+      const colors = ['bluePen', 'green', 'redPen'];
+      vectors.forEach((v, i) => {
+        const key = keys[i], group = i === 2 ? 'el:resultant' : 'el:force-' + (i ? 'b' : 'a');
+        const length = Math.hypot(v.dx, v.dy), offset = same ? [-19, 19, 0][i] : !compose && (!m.f.dx || !m.f.dy) ? (i === 2 ? 18 : -18) : 0;
+        const x = ox + (length ? v.dy / length * offset : 0), y = oy + (length ? v.dx / length * offset : 0);
+        arrow(key, group, x, y, v.dx * cell, -v.dy * cell, colors[i]);
+        text(key, i === 2 ? 'label:resultant' : group, 10, 8 + i * 44, names[i] + ' ' + m.texts[key], 'start', w - 20, colors[i]);
+        if (compose && i < 2 || !compose && i === 2) knob(compose ? key : 'f', 'tip', x + v.dx * cell, y - v.dy * cell, names[i]);
+      });
+      if (!same && vectors[0].dx + vectors[0].dy && vectors[1].dx + vectors[1].dy) {
+        const a = vectors[0], b = vectors[1], f = vectors[2];
+        line('parallel-a', 'el:parallelogram', ox + a.dx * cell, oy - a.dy * cell, ox + f.dx * cell, oy - f.dy * cell, 'normal', true);
+        line('parallel-b', 'el:parallelogram', ox + b.dx * cell, oy - b.dy * cell, ox + f.dx * cell, oy - f.dy * cell, 'normal', true);
+      }
+      text('rule', 'el:parallelogram', 10, oy + 67, same ? '同じ向きの力は、たし合わせる' : compose ? '平行四辺形の対角線が合力' : 'もとの力を対角線とする平行四辺形（長方形）の 2 辺が分力');
+    } else if (kind === 'motion-slope') {
+      const parallel = motion.tenthsText(m.parallelTenths), normal = motion.tenthsText(m.normalTenths);
+      const stacked = !narrow && w < 560, gx = narrow || stacked ? 42 : w * .52 + 32, gy = stacked ? 610 : 310, gw = w - gx - 22, gh = 210;
+      if (!narrow) {
+        const angle = Number(m.angle) / DEG, x = w * .20, y = 150, length = w * .40, left = 18, sy = y + 26 - (x - left) * Math.tan(angle);
+        line('slope', 'el:slope', left, sy, left + length, sy + length * Math.tan(angle), 'text', false, 3);
+        poly('cart', 'el:slope', [[-22,-12],[22,-12],[22,12],[-22,12],[-22,-12]].map(([a,b]) => [x+a*Math.cos(angle)-b*Math.sin(angle),y+a*Math.sin(angle)+b*Math.cos(angle)]), 'text');
+        for (const a of [-14,14]) point('wheel-' + a, 'el:slope', x + a*Math.cos(angle)-19*Math.sin(angle), y+a*Math.sin(angle)+19*Math.cos(angle), 5, 'text');
+        text('cart', 'el:slope', x, y - 48, '台車', 'middle', 60);
+        text('angle', 'el:slope', 10, 8, 'かたむき ' + m.angle + '°');
+        const px = m.parallelTenths * Math.cos(angle), py = m.parallelTenths * Math.sin(angle), nx = -m.normalTenths * Math.sin(angle), ny = m.normalTenths * Math.cos(angle);
+        arrow('gravity', 'label:gravity', x, y, 0, 100, 'redPen');
+        arrow('parallel', 'el:components', x, y, px, py, 'ray'); arrow('normal', 'el:components', x, y, nx, ny, 'bluePen');
+        line('component-a', 'el:components', x + px, y + py, x + px + nx, y + py + ny, 'normal', true);
+        line('component-b', 'el:components', x + nx, y + ny, x + px + nx, y + py + ny, 'normal', true);
+      } else {
+        const summary = text('slope-summary', 'el:slope', 10, 0, '斜面のかたむき ' + m.angle + '°: 重力 10 N を、斜面に平行な分力 ' + parallel + ' N と、垂直な分力 ' + normal + ' N に分ける', 'start', w - 20, 'text', true);
+        summary.groups = ['label:gravity', 'el:components', 'label:parallel', 'label:normal'];
+      }
+      text('graph-title', 'graph', gx - 30, gy - 265, 'テープの長さ〔cm〕', 'start', w - gx + 20);
+      line('y-axis', 'graph', gx, gy - gh, gx, gy, 'text'); line('x-axis', 'graph', gx, gy, gx + gw, gy, 'text');
+      for (const n of [0, 5, 10, 15, 20, 25]) tick('y-' + n, 'graph', gx - 7, gy - n / 25 * gh - 10, n);
+      m.tapesTenths.forEach((n, i) => {
+        const x = gx + (i + .5) * gw / 5, h = n / 250 * gh;
+        rect('tape-' + i, 'graph', x - gw / 16, gy - h, gw / 8, h, 'bluePen', .4);
+        text('tape-' + i, 'graph', x, gy - h - 32 - (i % 2 ? 0 : 18), motion.tenthsText(n), 'middle', 50);
+      });
+      text('graph-x', 'graph', gx + gw / 2, gy + 20, '0.1 秒ごとのテープ', 'middle', gw + 20);
+      let y = Math.max(bottom + 16, 370);
+      if (!narrow) { for (const [key, value] of [['gravity', '重力 10 N'], ['parallel', '平行な分力 ' + parallel + ' N'], ['normal', '垂直な分力 ' + normal + ' N']]) { text(key, 'label:' + key, 10, y, value); y = bottom + 8; } }
+      text('tape', 'label:tape', 10, y, motion.tenthsText(m.stepTenths) + ' cm ずつ長くなる（値は暫定）'); anchor('tape', gx + gw / 2, gy - 70, ['tape']);
+    } else if (kind === 'motion-work') {
+      const direct = m.method === 'direct', slope = m.method === 'slope', name = { direct: 'そのまま', pulley: '動滑車 1 個', slope: '斜面（長さ 2 m）' }[m.method];
+      const distance = direct ? '1 m 引き上げる' : slope ? '斜面にそって 2 m 引く' : 'ひもを 2 m 引く';
+      const gx = narrow ? 42 : w * .52 + 30, gy = 310, gw = w - gx - 24, gh = 180;
+      if (!narrow) {
+        const x = w * .25, y = slope ? 290 - (x - 20) * Math.tan(Math.PI / 6) - 18 : 230;
+        if (slope) { poly('slope', 'el:setup', [[20, 290], [20 + 180 * Math.cos(Math.PI / 6), 200], [20 + 180 * Math.cos(Math.PI / 6), 290], [20, 290]], 'text'); }
+        if (m.method === 'pulley') {
+          line('ceiling', 'el:setup', x - 65, 70, x + 65, 70, 'text', false, 3);
+          point('pulley', 'el:setup', x, y - 55, 22, 'white').outline = true;
+          poly('rope', 'el:setup', [[x - 22, 70], [x - 22, y - 55], ...Array.from({ length: 25 }, (_, i) => [x - 22 * Math.cos(i * Math.PI / 24), y - 55 + 22 * Math.sin(i * Math.PI / 24)]), [x + 22, 110]], 'text');
+          line('hook', 'el:setup', x, y - 55, x, y, 'text'); text('pulley', 'el:setup', x - 28, y - 65, '動滑車', 'end', 65);
+        }
+        if (slope) poly('load', 'el:setup', [[-23,-15],[23,-15],[23,15],[-23,15],[-23,-15]].map(([a,b]) => [x+a*Math.cos(Math.PI/6)+b*.5,y-a*.5+b*Math.cos(Math.PI/6)]), 'text');
+        else rect('load', 'el:setup', x - 23, y - 15, 46, 30, 'cloud');
+        text('load', 'el:setup', x - 30, y - 25, '物体', 'end', 50);
+        arrow('gravity', 'el:setup', x, y, 0, 60, 'redPen');
+        arrow('force', 'label:force', m.method === 'pulley' ? x + 22 : x, m.method === 'pulley' ? 110 : y,
+          slope ? m.force * 3 * Math.cos(Math.PI / 6) : 0, -m.force * 3 * (slope ? .5 : 1), 'bluePen');
+        text('method', 'el:setup', 10, 8, name, 'start', gx - 25);
+      } else {
+        const summary = text('setup-summary', 'el:setup', 10, 0, name + ': 引く力 ' + m.force + ' N で、' + distance + '（重力 20 N の物体は 1 m 上がる）', 'start', w - 20, 'text', true);
+        summary.groups = ['label:force', 'label:distance'];
+      }
+      text('graph-y', 'el:area', gx - 25, 65, '力〔N〕', 'start', 100);
+      line('y-axis', 'el:area', gx, gy - gh - 10, gx, gy, 'text'); line('x-axis', 'el:area', gx, gy, gx + gw, gy, 'text');
+      for (const n of [0, 10, 20]) tick('y-' + n, 'el:area', gx - 7, gy - n / 20 * gh - 10, n);
+      for (const n of [1, 2]) tick('x-' + n, 'el:area', gx + n / 2 * gw, gy + 7, n, 'middle');
+      const area = rect('area', 'el:area', gx, gy - m.force / 20 * gh, m.distance / 2 * gw, m.force / 20 * gh, 'bluePen', .22);
+      const dw = direct ? gw : gw / 2, dh = direct ? gh / 2 : gh;
+      poly('direct', 'el:direct', [[gx, gy], [gx, gy - dh], [gx + dw, gy - dh], [gx + dw, gy], [gx, gy]], 'normal', true);
+      text('direct', 'el:direct', gx, 8, direct ? '破線: 道具を使うとき' : '破線: そのまま', 'start', gw);
+      const wx = gx + (direct ? gw / 4 : gw * .75), wy = gy - (direct ? gh * .75 : gh / 4);
+      text('work', 'label:work', wx, wy - 10, '20 J', 'middle', 70, 'bluePen').inside = [area.key]; anchor('work', wx, wy, ['work']);
+      text('graph-x', 'el:area', gx + gw / 2, gy + 40, '引く距離〔m〕', 'middle', gw + 10);
+      let y = bottom + 18;
+      if (!narrow) for (const [key, value] of [['force', '引く力 ' + m.force + ' N'], ['distance', distance], ['gravity', '重力 20 N・物体は 1 m 上がる']]) { text(key, key === 'gravity' ? 'el:setup' : 'label:' + key, 10, y, value); y = bottom + 8; }
+      text('formula', 'label:formula', 10, y, '仕事 ＝ 力 × 距離');
+      text('power', 'label:power', 10, bottom + 8, '仕事率 ' + m.power + ' W（20 J ÷ ' + m.seconds + ' 秒）');
+    } else {
+      const stacked = w < 560, pw = stacked ? w : w * .57, radius = (pw - 40) / 1.5, cx = pw / 2, cy = 70, base = cy + radius;
+      const bob = value => { const h = value.height / config.motion.stringCm * radius; return { x: cx + (value.side === 'left' ? -1 : value.side === 'right' ? 1 : 0) * Math.sqrt(2 * radius * h - h * h), y: base - h }; };
+      const positions = motion.positions(m.start).map(v => ({ ...v, ...pos(bob(v).x, bob(v).y) }));
+      p.positions = positions; p.pivot = pos(cx, cy); p.radius = radius * u; p.base = base * u;
+      const b = bob(m), angle = Math.acos(1 - Number(m.start) / config.motion.stringCm);
+      poly('path', 'el:pendulum', Array.from({ length: 65 }, (_, i) => { const a = -angle + i / 64 * angle * 2; return [cx + radius * Math.sin(a), cy + radius * Math.cos(a)]; }), 'normal', true);
+      line('string', 'el:pendulum', cx, cy, b.x, b.y, 'text'); point('pivot', 'el:pendulum', cx, cy);
+      point('bob', 'el:bob', b.x, b.y, 13, 'white').outline = true; knob('bob', 'position', b.x, b.y, 'おもり');
+      const left = bob({ height: Number(m.start), side: 'left' }), right = bob({ height: Number(m.start), side: 'right' });
+      text('left', 'el:pendulum', Math.max(40, left.x), 8, '左のはし', 'middle', 80); text('right', 'el:pendulum', Math.min(pw - 40, right.x), 38, '右のはし', 'middle', 80);
+      for (const n of [0, 10, 20]) { const y = base - n / 60 * radius; tick('height-' + n, 'label:height', 49, y + (n === 0 ? 6 : -24), n + ' cm'); }
+      line('height-guide', 'label:height', b.x + 16, b.y, Math.min(pw - 8, b.x + 45), b.y, 'normal', true);
+      text('bottom', 'el:pendulum', pw / 2, base + 35, 'いちばん下（速さが最大）', 'middle', pw - 20);
+      anchor('bottom', pw / 2, base + 46, ['bottom']); anchor('ends', cx, 36, ['left', 'right']);
+      if (!narrow) {
+        const gx = stacked ? 45 : pw + 25, gy = stacked ? base + 240 : base, gw = w - gx - 25, gh = 120;
+        line('y-axis', 'label:pe', gx, gy - gh, gx, gy, 'text'); line('x-axis', 'label:pe', gx, gy, gx + gw, gy, 'text');
+        for (const n of [0, 1, 2, 3, 4]) tick('energy-' + n, 'label:pe', gx - 7, gy - n / 4 * gh - 10, n);
+        for (const [i, key, name, color] of [[0, 'pe', '位置', 'bluePen'], [1, 'ke', '運動', 'redPen']]) {
+          const x = gx + (i + .5) * gw / 2, h = m[key] / 4 * gh;
+          if (h) rect(key, 'label:' + key, x - 17, gy - h, 34, h, color, .4);
+          text(key + '-value', 'label:' + key, x, gy - h - 24, String(m[key]), 'middle', 40);
+          text(key + '-name', 'label:' + key, x, gy + 12, name, 'middle', 50);
+        }
+        line('sum', 'label:sum', gx, gy - m.total / 4 * gh, gx + gw, gy - m.total / 4 * gh, 'green', true);
+      }
+      const heightBoxes = [];
+      for (const n of [0, 10, 20]) {
+        const label = p.labels['height-' + n], y = base - n / 60 * radius;
+        const width = math.pictureTextWidth(label.text, 16);
+        const obstacles = Object.values(p.labels).filter(v => !v.key.startsWith('height-')).map(v => math.labelBox({ ...v, fontSize: 16 * u, textLength: Math.max(...v.lines.map(t => math.pictureTextWidth(t, 16 * u))) }));
+        heightPlacement: for (const offset of n === 0 ? [6, -24] : [-24, 6]) for (let x = width + 8; x < pw - 16; x += 2) {
+          const top = y + offset;
+          const box = { left: (x - width) * u, right: (x + 10) * u, top: top * u, bottom: (top + 19.2) * u };
+          if ([...heightBoxes, ...obstacles].some(v => math.crossesBox({ x1: (x + 4) * u, y1: y * u, x2: (x + 10) * u, y2: y * u }, v, 3 * u)) ||
+              [...heightBoxes, ...obstacles].some(v => box.left - 4 * u < v.right && box.right + 4 * u > v.left && box.top - 4 * u < v.bottom && box.bottom + 4 * u > v.top) ||
+              [...p.lines, ...p.polylines.flatMap(l => l.points.slice(1).map((to, i) => ({ from: l.points[i], to })))].some(l => math.crossesBox({ x1: l.from.x, y1: l.from.y, x2: l.to.x, y2: l.to.y }, box, 4 * u)) ||
+              p.points.some(v => Math.hypot(Math.max(box.left - v.x, 0, v.x - box.right), Math.max(box.top - v.y, 0, v.y - box.bottom)) < v.radius + 4 * u)) continue;
+          label.x = x * u; label.y = (top + 16) * u; line('height-tick-' + n, 'label:height', x + 4, y, x + 10, y); heightBoxes.push(box); break heightPlacement;
+        }
+      }
+      let y = bottom + 18;
+      text('height', 'label:height', 10, y, '高さ ' + m.height + ' cm'); y = bottom + 8;
+      if (narrow) {
+        const summary = text('energy-summary', 'label:pe', 10, 0, '位置エネルギー ' + m.pe + ' 目もり ＋ 運動エネルギー ' + m.ke + ' 目もり ＝ 力学的エネルギー ' + m.total + ' 目もり', 'start', w - 20, 'text', true);
+        summary.groups = ['label:ke', 'label:sum']; anchor('sum', w / 2, y, ['energy-summary']);
+      } else {
+        text('pe', 'label:pe', 10, y, '位置エネルギー ' + m.pe + ' 目もり');
+        text('ke', 'label:ke', 10, bottom + 8, '運動エネルギー ' + m.ke + ' 目もり（' + m.speedText + '）');
+        text('sum', 'label:sum', 10, bottom + 8, '和は ' + m.total + ' 目もり'); anchor('sum', w / 2, bottom - 8, ['sum']);
+      }
+    }
+    if (kind === 'motion-compose' || kind === 'motion-energy') {
+      const keys = kind === 'motion-energy' ? ['left', 'right'] : m.view === 'compose' ? ['a', 'b', 'resultant'] : ['fx', 'fy', 'f'];
+      const boxFor = label => math.labelBox({ ...label, fontSize: 16 * u, textLength: Math.max(...label.lines.map(t => math.pictureTextWidth(t, 16 * u))) });
+      const segments = [...p.lines.filter(l => !l.key.startsWith('grid-')), ...p.polylines.flatMap(l => l.points.slice(1).map((to, i) => ({ from: l.points[i], to })))];
+      for (const key of keys) {
+        const label = p.labels[key], vector = kind === 'motion-energy' ? { to: p.positions[key === 'left' ? 0 : p.positions.length - 1] } : p.lines.find(l => l.key === key);
+        if (!vector) continue;
+        const own = boxFor(label), width = (own.right - own.left) / u, height = (own.bottom - own.top) / u;
+        const tx = vector.to.x / u, ty = vector.to.y / u;
+        const candidates = [tx + 22, tx - width - 22, tx - width / 2, 10, w - width - 10].flatMap(x =>
+          [ty - height - 22, ty - height - 50, ty + 22, ty - height / 2, 8, 52, 96].map(top => ({ x: x * u, y: (top + 16) * u, anchor: 'start' })))
+          .sort((a,b) => Math.hypot(a.x + width*u/2-vector.to.x,a.y-vector.to.y)-Math.hypot(b.x+width*u/2-vector.to.x,b.y-vector.to.y));
+        for (const candidate of candidates) {
+          const box = boxFor({ ...label, ...candidate });
+          if (Math.min(box.left, 600-box.right, box.top, (bottom+7)*u-box.bottom) < 5*u ||
+              Object.values(p.labels).filter(v=>v!==label).some(v=>{ const b=boxFor(v);return box.left-4*u<b.right && box.right+4*u>b.left && box.top-4*u<b.bottom && box.bottom+4*u>b.top; }) ||
+              p.rectangles.some(r=>box.left<r.x+r.width+3*u && box.right>r.x-3*u && box.top<r.y+r.height+3*u && box.bottom>r.y-3*u) ||
+              segments.some(l=>math.crossesBox({x1:l.from.x,y1:l.from.y,x2:l.to.x,y2:l.to.y},box,4*u)) ||
+              [...p.points,...p.handles.map(h=>({...h,radius:16*u}))].some(v=>Math.hypot(Math.max(box.left-v.x,0,v.x-box.right),Math.max(box.top-v.y,0,v.y-box.bottom))<v.radius+3*u)) continue;
+          Object.assign(label,candidate); break;
+        }
+      }
+    }
+    p.boardHeight = (bottom + 12) * u;
+  }
 
   function weatherSpec(kind) {
     return { 'weather-pressure': ['weight', 'newtons', ['area'], 'おもりが板をおす力'],
@@ -1704,6 +1936,7 @@
     const result = empty();
     const errors = validateScene(scene);
     if (errors.length) { result.notes.push('この図は表示できません', ...errors); return result; }
+    if (motionKind(scene.kind)) { traceMotion(scene, result, layout); return result; }
     if (ionKind(scene.kind)) { traceIon(scene, result, layout); return result; }
     if (weatherKind(scene.kind)) { traceWeather(scene, result, layout); return result; }
     if (elecKind(scene.kind)) { traceElec(scene, result, layout); return result; }
@@ -1721,6 +1954,7 @@
 
   function handles(scene) {
     if (validateScene(scene).length) return [];
+    if (motionKind(scene.kind)) return trace(scene).matter.handles;
     if (ionKind(scene.kind)) return scene.kind === 'ion-atom' ? [] : [{ elementId: scene.elements[0].id, handle: ionSpec(scene.kind)[1], label: scene.kind === 'ion-neutral' ? '加えた量' : '時間', ...trace(scene).matter.handle }];
     if (weatherKind(scene.kind)) return [{ elementId: scene.elements[0].id, handle: weatherSpec(scene.kind)[1], label: weatherSpec(scene.kind)[3], ...trace(scene).matter.handle }];
     if (elecKind(scene.kind)) return ['elec-ohm', 'elec-power'].includes(scene.kind) ? [elecHandle(scene)] : [];
@@ -1807,7 +2041,46 @@
     return target.newtons === e.newtons && target.direction === e.direction ? scene : next;
   }
 
+  function moveMotion(scene, elementId, handle, point, key) {
+    const p = trace(scene).matter, current = p.handles.find(h => h.elementId === elementId && h.handle === handle);
+    if (!current) return scene;
+    const next = copy(scene), e = next.elements.find(e => e.id === elementId);
+    if (scene.kind === 'motion-compose') {
+      const range = elementId === 'f' ? config.motion.forceF : config.motion.forceA, maxX = range.dx, maxY = range.dy;
+      const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];
+      if (key) {
+        if (!delta) return scene;
+        const v = { dx: e.dx + delta[0], dy: e.dy + delta[1] };
+        if (!motion.vector(v, maxX, maxY)) return scene;
+        Object.assign(e, v);
+      } else {
+        const rawX = (point.x - current.x) / p.grid.cell + e.dx, rawY = (current.y - point.y) / p.grid.cell + e.dy;
+        const x = clamp(rawX, 0, maxX), y = clamp(rawY, 0, maxY);
+        let best = Infinity;
+        for (let dx = 0; dx <= maxX; dx++) for (let dy = 0; dy <= maxY; dy++) if (dx || dy) {
+          const d = (dx - x) ** 2 + (dy - y) ** 2;
+          if (d < best) { best = d; e.dx = dx; e.dy = dy; }
+        }
+        if (rawX <= 0 && rawY <= 0) Object.assign(e, rawX >= rawY ? { dx: 1, dy: 0 } : { dx: 0, dy: 1 });
+      }
+    } else {
+      let at = p.positions.findIndex(v => v.side === e.side && v.height === e.height);
+      if (key) {
+        if (!['ArrowLeft', 'ArrowRight'].includes(key)) return scene;
+        at = clamp(at + (key === 'ArrowRight' ? 1 : -1), 0, p.positions.length - 1);
+      } else {
+        const dx = point.x - p.pivot.x, dy = point.y - p.pivot.y, scale = Math.max(1, Math.abs(dx), Math.abs(dy));
+        // 全候補は同じ円上。内積の最大値で最近傍を選び、巨大な座標でも精度を保つ。
+        const score = v => (v.x - p.pivot.x) * (dx / scale) + (v.y - p.pivot.y) * (dy / scale);
+        at = p.positions.reduce((best, v, i) => score(v) > score(p.positions[best]) ? i : best, 0);
+      }
+      e.side = p.positions[at].side; e.height = p.positions[at].height;
+    }
+    return JSON.stringify(next) === JSON.stringify(scene) ? scene : next;
+  }
+
   function stepHandle(scene, elementId, handle, key) {
+    if (!validateScene(scene).length && motionKind(scene.kind)) return moveMotion(scene, elementId, handle, null, key);
     if (validateScene(scene).length) return scene;
     if (ionKind(scene.kind)) {
       if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle) || !['ArrowLeft', 'ArrowRight'].includes(key)) return scene;
@@ -1850,6 +2123,7 @@
   }
 
   function moveElement(scene, elementId, handle, point) {
+    if (!validateScene(scene).length && motionKind(scene.kind)) return number(point?.x) && number(point?.y) ? moveMotion(scene, elementId, handle, point) : scene;
     if (!record(point) || !number(point.x) || !number(point.y)) return scene;
     if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle)) return scene;
     const next = copy(scene), e = next.elements.find(item => item.id === elementId);
@@ -1971,6 +2245,13 @@
   }
 
   function setOption(scene, key, value) {
+    if (!validateScene(scene).length && motionKind(scene.kind)) {
+      if (!Object.hasOwn(scene.options, key) || scene.options[key] === value) return scene;
+      const next = copy(scene); next.options[key] = value;
+      if (scene.kind === 'motion-compose') next.elements.forEach(e => Object.assign(e, { a: { dx: 4, dy: 0 }, b: { dx: 0, dy: 3 }, f: { dx: 4, dy: 3 } }[e.id]));
+      if (scene.kind === 'motion-energy') Object.assign(next.elements[0], { side: 'left', height: Number(value) });
+      return validateScene(next).length ? scene : next;
+    }
     if (!validateScene(scene).length && ionKind(scene.kind)) {
       if (!Object.hasOwn(scene.options, key)) return scene;
       const next = copy(scene); next.options[key] = value;

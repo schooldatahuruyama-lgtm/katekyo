@@ -23,8 +23,48 @@
 
   function angleValue(value) { return Number.isFinite(value) && value >= .5 ? value : 0; }
 
+  // 運動の盤だけ、計算結果を表示用の余白と凡例に整える。
+  function layoutMotion(result, size) {
+    const p = result.matter;
+    if (!p || !p.kind.startsWith('motion-') || p.layoutAdjusted) return result;
+    p.layoutAdjusted = true;
+    const u = Math.max(1, size.unitPerPx);
+    if (p.kind === 'motion-compose') {
+      const top = Math.min(...p.lines.flatMap(l => [l.from.y, l.to.y]),
+        ...p.polylines.flatMap(l => l.points.map(v => v.y)),
+        ...result.marks.map(mark => labelBox({ ...mark, fontSize: size.textSize }).top),
+        ...p.handles.map(h => h.y - size.knobRadius));
+      const shift = 24 * size.unitPerPx - top;
+      const points = new Set([p.grid, ...result.marks, ...p.points, ...p.handles, ...Object.values(p.anchors),
+        ...p.lines.flatMap(l => [l.from, l.to]), ...p.polylines.flatMap(l => l.points)]);
+      points.forEach(point => { point.y += shift; });
+      p.boardHeight += shift;
+    }
+    if (!p.narrow && ['motion-slope', 'motion-work'].includes(p.kind)) {
+      if (p.kind === 'motion-work') {
+        const gravity = p.labels.gravity, [weight, rise] = gravity.text.split('・');
+        const extra = 28 * u;
+        result.marks.filter(mark => mark.y > gravity.y).forEach(mark => { mark.y += extra; });
+        gravity.text = weight; gravity.lines = [weight];
+        const height = { ...gravity, key: 'rise', text: rise, lines: [rise], y: gravity.y + extra, textKey: 'gravity' };
+        p.labels.rise = height; result.marks.splice(result.marks.indexOf(gravity) + 1, 0, height);
+        p.boardHeight += extra;
+      }
+      const keys = p.kind === 'motion-slope' ? ['gravity', 'parallel', 'normal'] : ['force', 'gravity'];
+      for (const key of keys) {
+        const mark = p.labels[key], arrow = p.lines.find(l => l.key === key);
+        if (!arrow || !config.colors[arrow.color]) { mark.color = 'text'; continue; }
+        mark.legendColor = arrow.color; mark.color = arrow.color;
+        mark.x += 26 * size.unitPerPx; mark.width -= 26 * size.unitPerPx;
+        mark.lines = wrapPictureText(mark.text, mark.width, size.textSize);
+      }
+    }
+    return result;
+  }
+
   // せまい化学のつまみを表示位置へ移す。力のつまみは矢じりの先へ離す。
   function forceHandles(handles, result, size) {
+    if (result.matter?.handles) return result.matter.handles;
     if (result.matter?.handle) return handles.map(handle => ({ ...handle, x: result.matter.handle.x, y: result.matter.handle.y }));
     if (!result.force) return handles;
     return handles.map(handle => {
@@ -112,11 +152,12 @@
       y: mark.y + dy * distance - height / 2, width, height };
   }
 
-  function toBoardPoint(clientX, clientY, rect) {
+  function toBoardPoint(clientX, clientY, rect, boardHeight) {
     if (!rect || !Number.isFinite(rect.width) || !Number.isFinite(rect.height) ||
         rect.width <= 0 || rect.height <= 0 || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+    const height = Number.isFinite(boardHeight) && boardHeight > 0 ? boardHeight : config.height;
     return { x: (clientX - rect.left) * config.width / rect.width,
-      y: (clientY - rect.top) * config.height / rect.height };
+      y: (clientY - rect.top) * height / rect.height };
   }
 
   function pictureTextWidth(text, fontSize) {
@@ -146,8 +187,9 @@
   }
   // 数と単位だけを一続きに保ち、それ以外の文はブラウザで折り返す。
   const unitTextPattern = /([−+\-]?\d+(?:\.\d+)?\s*(?:g\/m³|cm³|m²|m³|mA|Pa|N|A|V|Ω|W|J|g|m|℃|%|秒|分|個))/gu;
-  function unitTextChunks(text) { return text.split(unitTextPattern).filter(Boolean); }
-  function isUnitText(text) { return text.match(unitTextPattern)?.[0] === text; }
+  const motionUnitTextPattern = /([−+\-]?\d+(?:\.\d+)?\s*(?:cm|目もり|°|N|W|J|m|秒))/gu;
+  function unitTextChunks(text, motion = false) { return text.split(motion ? motionUnitTextPattern : unitTextPattern).filter(Boolean); }
+  function isUnitText(text, motion = false) { return text.match(motion ? motionUnitTextPattern : unitTextPattern)?.[0] === text; }
 
   function pictureTextChunks(text) {
     const chunks = [];
@@ -445,7 +487,7 @@
     return 1 - (1 - p) * (1 - p);
   }
 
-  const api = { sizes, forceHandles, angleValue, angleLabel, markBox, labelBox, placeLabels, arrowAt, toBoardPoint, ease, easeOut,
+  const api = { crossesBox, sizes, layoutMotion, forceHandles, angleValue, angleLabel, markBox, labelBox, placeLabels, arrowAt, toBoardPoint, ease, easeOut,
     pictureTextWidth, pictureTextChunks, unitTextChunks, isUnitText, wrapPictureText, pictureLeader, matterTextLines, polylinePoint };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Hikari = Object.assign(root.Hikari || {}, { viewMath: api });

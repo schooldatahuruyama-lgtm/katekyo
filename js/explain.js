@@ -23,6 +23,9 @@
 
   function parseDraw(token) {
     if (typeof token !== 'string') return null;
+    if (['el:grid', 'el:force-a', 'el:force-b', 'el:parallelogram', 'el:resultant', 'label:resultant', 'el:slope', 'label:gravity', 'el:components', 'label:parallel', 'label:normal', 'label:tape', 'point:tape', 'el:setup', 'label:distance', 'el:area', 'label:work', 'el:direct', 'point:work', 'el:pendulum', 'el:bob', 'label:height', 'label:pe', 'label:ke', 'point:sum', 'point:bottom', 'point:ends'].includes(token)) {
+      const [kind, arg] = token.split(':'); return { kind, arg };
+    }
     if (['el:nucleus', 'el:electrons', 'label:lost', 'label:counts', 'label:ion', 'el:ions', 'label:ions', 'el:copper', 'el:chlorine',
       'el:acid-ions', 'el:added', 'point:added', 'el:water', 'label:remain', 'label:btb', 'el:cell', 'el:motor', 'el:zinc-ion',
       'label:electron', 'el:copper-atom', 'label:poles', 'label:count'].includes(token)) {

@@ -6,6 +6,7 @@
   const scene = typeof module === 'object' && module.exports ? require('./scene.js') : root.Hikari.scene;
   const force = typeof module === 'object' && module.exports ? require('./force.js') : root.Hikari.force;
   const matter = typeof module === 'object' && module.exports ? require('./matter.js') : root.Hikari.matter;
+  const motion = typeof module === 'object' && module.exports ? require('./motion.js') : root.Hikari.motion;
   const S = config.sound;
   const elec = typeof module === 'object' && module.exports ? require('./elec.js') : root.Hikari.elec;
   const ion = typeof module === 'object' && module.exports ? require('./ion.js') : root.Hikari.ion;
@@ -26,6 +27,7 @@
     { id: 'bio2', title: '中 2 生物の体のつくりとはたらき', teacher: 'E', boards: ['bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex'] },
     { id: 'ion3', title: '中 3 化学変化とイオン', teacher: 'E', boards: ['ion-atom', 'ion-electrolysis', 'ion-neutral', 'ion-battery'] },
     { id: 'life3', title: '中 3 生命の連続性', teacher: 'E', boards: ['life-division', 'life-reproduction', 'life-heredity', 'life-generations'] },
+    { id: 'motion3', title: '中 3 運動とエネルギー', teacher: 'E', boards: ['motion-compose', 'motion-slope', 'motion-work', 'motion-energy'] },
     { id: 'eco3', title: '中 3 自然と人間', teacher: 'E', boards: ['eco-pyramid', 'eco-carbon'] },
   ];
 
@@ -361,6 +363,152 @@
   );
 
   data.push(
+    {
+      id: 'motion-compose',
+      title: '力の合成と分解',
+      question: '2 つの力を 1 つにまとめると、どうなる？',
+      heading: '2 つの力を 1 つの力にまとめよう',
+      intro: '1 つの点にはたらく 2 つの力は、同じはたらきをする 1 つの力（合力）にまとめられます。矢印を動かして、合力をしらべましょう。',
+      scene: {
+        id: 'motion-compose-basic',
+        kind: 'motion-compose',
+        elements: [
+          { id: 'a', type: 'force', dx: 4, dy: 0 },
+          { id: 'b', type: 'force', dx: 0, dy: 3 },
+          { id: 'f', type: 'force', dx: 4, dy: 3 }
+        ],
+        options: { view: 'compose' }
+      },
+      controls: [
+        { key: 'view', label: '見るもの', choices: [ { value: 'compose', label: '合成' }, { value: 'decompose', label: '分解' } ] }
+      ],
+      prompts: [
+        {
+          id: 'motion-compose-1',
+          text: '力 A を右へ 5 N、力 B を右へ 3 N にして、合力が 8 N になるのをたしかめよう。',
+          when: { motion: { view: 'compose', a: [ 5, 0 ], b: [ 3, 0 ] } }
+        },
+        {
+          id: 'motion-compose-2',
+          text: '力 A を「右へ 1・上へ 2」、力 B を「右へ 2・上へ 2」にして、合力を 5 N にしよう。',
+          when: { motion: { view: 'compose', a: [ 1, 2 ], b: [ 2, 2 ], swap: true } }
+        },
+        {
+          id: 'motion-compose-3',
+          text: '「分解」にして、5 N の力（右へ 4・上へ 3）を、右へ 4 N と上へ 3 N の分力に分けよう。',
+          when: { motion: { view: 'decompose', f: [ 4, 3 ] } }
+        }
+      ]
+    },
+    {
+      id: 'motion-slope',
+      title: '斜面を下る運動',
+      question: '斜面のかたむきを大きくすると、速さの変わり方はどうなる？',
+      heading: '斜面のかたむきと速さのふえ方をしらべよう',
+      intro: '斜面の上の台車には、重力の分力がはたらき続けます。かたむきを変えて、分力の大きさと、速さのふえ方をくらべましょう。',
+      scene: { id: 'motion-slope-basic', kind: 'motion-slope', elements: [ { id: 'cart', type: 'cart' } ], options: { angle: '20' } },
+      controls: [
+        {
+          key: 'angle',
+          label: '斜面のかたむき',
+          choices: [ { value: '10', label: '10°' }, { value: '20', label: '20°' }, { value: '30', label: '30°' } ]
+        }
+      ],
+      prompts: [
+        {
+          id: 'motion-slope-1',
+          text: 'かたむきを 30° にして、斜面に平行な分力が 5.0 N になるのをたしかめよう。',
+          when: { measure: 'angle', op: 'is', value: '30' }
+        },
+        {
+          id: 'motion-slope-2',
+          text: 'かたむきを 10° にして、テープが 1.7 cm ずつ長くなるのをたしかめよう。',
+          when: { measure: 'angle', op: 'is', value: '10' }
+        },
+        { id: 'motion-slope-3', text: '5 本目のテープが 22.5 cm になるかたむきを見つけよう。', when: { measure: 'angle', op: 'is', value: '30' } }
+      ]
+    },
+    {
+      id: 'motion-work',
+      title: '仕事と仕事の原理',
+      question: '道具を使うと、仕事は小さくなる？',
+      heading: '道具を使ったときの仕事をくらべよう',
+      intro: '重力 20 N の物体を、1 m の高さまでゆっくり引き上げます。引き上げ方を変えて、力・距離・仕事をくらべましょう。滑車やひもの重さ、まさつは考えません。',
+      scene: {
+        id: 'motion-work-basic',
+        kind: 'motion-work',
+        elements: [ { id: 'load', type: 'load' } ],
+        options: { method: 'pulley', seconds: '4' }
+      },
+      controls: [
+        {
+          key: 'method',
+          label: '引き上げ方',
+          choices: [ { value: 'direct', label: 'そのまま' }, { value: 'pulley', label: '動滑車 1 個' }, { value: 'slope', label: '斜面（長さ 2 m）' } ]
+        },
+        {
+          key: 'seconds',
+          label: 'かかった時間',
+          choices: [ { value: '2', label: '2 秒' }, { value: '4', label: '4 秒' }, { value: '5', label: '5 秒' } ]
+        }
+      ],
+      prompts: [
+        {
+          id: 'motion-work-1',
+          text: '「そのまま」にして、力 20 N・距離 1 m・仕事 20 J をたしかめよう。',
+          when: { measure: 'method', op: 'is', value: 'direct' }
+        },
+        {
+          id: 'motion-work-2',
+          text: '「斜面」にして、力が 10 N、引く距離が 2 m で、仕事が 20 J のままなのをたしかめよう。',
+          when: { measure: 'method', op: 'is', value: 'slope' }
+        },
+        { id: 'motion-work-3', text: 'かかった時間を 2 秒にして、仕事率を 10 W にしよう。', when: { measure: 'seconds', op: 'is', value: '2' } }
+      ]
+    },
+    {
+      id: 'motion-energy',
+      title: '力学的エネルギーの保存',
+      question: 'ふりこの速さは、どこでいちばん速い？',
+      heading: 'ふりこの高さと速さの関係をしらべよう',
+      intro: 'ふりこのおもりは、高い所では位置エネルギーが大きく、低い所では運動エネルギーが大きくなります。おもりを動かして、2 つのエネルギーをくらべましょう。まさつや空気の抵抗は考えません。',
+      scene: {
+        id: 'motion-energy-basic',
+        kind: 'motion-energy',
+        elements: [ { id: 'bob', type: 'bob', side: 'left', height: 5 } ],
+        options: { start: '20' }
+      },
+      controls: [
+        {
+          key: 'start',
+          label: 'はじめの高さ',
+          choices: [ { value: '10', label: '10 cm' }, { value: '15', label: '15 cm' }, { value: '20', label: '20 cm' } ]
+        }
+      ],
+      prompts: [
+        {
+          id: 'motion-energy-1',
+          text: 'おもりをいちばん下に動かして、運動エネルギーを 4 目もり（速さが最大）にしよう。',
+          when: { all: [ { measure: 'start', op: 'is', value: '20' }, { measure: 'height', op: 'is', value: 0 } ] }
+        },
+        {
+          id: 'motion-energy-2',
+          text: 'おもりを右のはしに動かして、位置エネルギー 4 目もり・運動エネルギー 0 をたしかめよう。',
+          when: {
+            all: [
+              { measure: 'start', op: 'is', value: '20' },
+              { measure: 'side', op: 'is', value: 'right' },
+              { measure: 'height', op: 'is', value: 20 }
+            ]
+          }
+        },
+        {
+          id: 'motion-energy-3',
+          text: 'はじめの高さを 10 cm にして、和が 2 目もりになるのをたしかめよう。',
+          when: { measure: 'start', op: 'is', value: '10' }
+        }
+      ]
+    },
     { id: 'eco-pyramid', title: '数量のつり合い', question: 'ある生物がふえると、ほかの生物はどうなる？', heading: '数量の変化が伝わるようすを見よう',
       intro: '生物どうしは、食べる・食べられるの関係でつながっています。ある生物の数量が変わると、ほかの生物にどう伝わるかを見ましょう。',
       scene: { id: 'eco-pyramid-basic', kind: 'eco-pyramid', elements: [{ id: 'picture', type: 'picture' }], options: { event: 'herb', stage: 's1' } }, controls: [],
@@ -685,7 +833,7 @@
     const original = data.find(board => board.id === id);
     if (!original) return null;
     const board = JSON.parse(JSON.stringify(original));
-    if (id.startsWith('ion-') || id.startsWith('elec-') || id.startsWith('weather-')) {
+    if (id.startsWith('motion-') || id.startsWith('ion-') || id.startsWith('elec-') || id.startsWith('weather-')) {
       const choices = board.controls;
       Object.defineProperty(board, 'controls', { enumerable: true, configurable: true,
         get() { return scene.validateScene(board.scene).length || board.scene.kind !== id ? [] : choices; } });
@@ -727,6 +875,12 @@
   function checkPrompt(prompt, measures, currentScene) {
     if (!record(prompt) || !record(prompt.when) || !record(measures) ||
         (currentScene !== undefined && scene.validateScene(currentScene).length)) return false;
+    if (prompt.when.motion) {
+      const target = prompt.when.motion, m = measures;
+      if (!motion.compose(m.a, m.b, m.f, m.view) || m.view !== target.view) return false;
+      const matches = (v, pair) => v.dx === pair[0] && v.dy === pair[1];
+      return target.f ? matches(m.f, target.f) : matches(m.a, target.a) && matches(m.b, target.b) || !!target.swap && matches(m.a, target.b) && matches(m.b, target.a);
+    }
     if (Object.hasOwn(prompt.when, 'options') && (!record(prompt.when.options) || !record(currentScene?.options) ||
         !Object.entries(prompt.when.options).every(([key, value]) => currentScene.options[key] === value))) return false;
     if (Object.hasOwn(prompt.when, 'any')) return Array.isArray(prompt.when.any) && prompt.when.any.length > 0 &&
@@ -762,6 +916,20 @@
       if (!Number.isFinite(value) || !Number.isFinite(base) || base <= 0) return null;
       const result = value / base;
       return Number.isFinite(result) ? result : null;
+    }
+    if (id.startsWith('motion-')) {
+      const m = measures, expected = id === 'motion-compose' ? motion.compose(m.a, m.b, m.f, m.view) : id === 'motion-slope' ? motion.slope(m.angle) : id === 'motion-work' ? motion.work(m.method, m.seconds) : motion.energy(m.start, m.side, m.height);
+      if (!expected || Object.keys(expected).some(k => JSON.stringify(expected[k]) !== JSON.stringify(m[k]))) return [];
+      if (id === 'motion-compose') {
+        const item = (name, key) => text(name + ' ' + m.texts[key] + (m.newtons[key] === null ? '' : '（' + motion.direction(m[key]) + '）'));
+        if (m.view === 'compose') { item('力 A', 'a'); item('力 B', 'b'); item('合力', 'resultant'); }
+        else { item('もとの力', 'f'); text('分力（右へ）' + m.texts.fx); text('分力（上へ）' + m.texts.fy); }
+      } else if (id === 'motion-slope') {
+        text('斜面のかたむき ' + m.angle + '°'); text('斜面に平行な分力 ' + motion.tenthsText(m.parallelTenths) + ' N（暫定）'); text('テープは 0.1 秒ごとに ' + motion.tenthsText(m.stepTenths) + ' cm ずつ長くなる（暫定）');
+      } else if (id === 'motion-work') {
+        text('力 ' + m.force + ' N × 距離 ' + m.distance + ' m'); text('仕事 ' + m.work + ' J'); text('仕事率 ' + m.power + ' W（' + m.seconds + ' 秒）');
+      } else { text('高さ ' + m.height + ' cm'); text('位置エネルギー ' + m.pe + ' 目もり'); text('運動エネルギー ' + m.ke + ' 目もり（' + m.speedText + '）'); }
+      return lines;
     }
     if (id.startsWith('ion-')) {
       const m = measures, expected = id === 'ion-atom' ? ion.atom(m.atom, m.electrons) : id === 'ion-electrolysis' ?
