@@ -18,6 +18,8 @@
   const ion = typeof module === 'object' && module.exports ? require('./ion.js') : root.Hikari.ion;
   const ION = config.ion;
   const motion = typeof module === 'object' && module.exports ? require('./motion.js') : root.Hikari.motion;
+  const space = typeof module === 'object' && module.exports ? require('./space.js') : root.Hikari.space;
+  const spaceKind = kind => ['space-sun', 'space-stars', 'space-moon', 'space-venus'].includes(kind);
   const motionKind = kind => ['motion-compose', 'motion-slope', 'motion-work', 'motion-energy'].includes(kind);
   const ionKind = kind => ['ion-atom', 'ion-electrolysis', 'ion-neutral', 'ion-battery'].includes(kind);
   const WEATHER = config.weather;
@@ -29,7 +31,7 @@
   const F = config.force;
   const picture = typeof module === 'object' && module.exports ? require('./picture.js') : root.Hikari.picture;
   const KINDS = Object.freeze(['straight', 'reflect', 'mirror-image', 'refract', 'lens', 'lens-image',
-    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat', 'elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet', 'weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'ion-atom', 'ion-electrolysis', 'ion-neutral', 'ion-battery', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'motion-compose', 'motion-slope', 'motion-work', 'motion-energy', 'eco-pyramid', 'eco-carbon']);
+    'sound-wave', 'sound-string', 'sound-speed', 'force-spring', 'force-arrow', 'force-balance', 'bio-flower', 'bio-plants', 'bio-animals', 'matter-density', 'matter-solution', 'matter-solubility', 'matter-state', 'earth-quake', 'earth-volcano', 'earth-strata', 'chem-equation', 'chem-mass', 'chem-decompose', 'chem-heat', 'elec-ohm', 'elec-circuit', 'elec-power', 'elec-magnet', 'weather-pressure', 'weather-humidity', 'weather-cloud', 'weather-front', 'bio-photosynthesis', 'bio-digestion', 'bio-circulation', 'bio-reflex', 'ion-atom', 'ion-electrolysis', 'ion-neutral', 'ion-battery', 'life-division', 'life-reproduction', 'life-heredity', 'life-generations', 'motion-compose', 'motion-slope', 'motion-work', 'motion-energy', 'space-sun', 'space-stars', 'space-moon', 'space-venus', 'eco-pyramid', 'eco-carbon']);
   const W = config.width, H = config.height, M = config.motion.margin, GAP = config.motion.gap;
   const EPS = config.criticalEpsilon;
   const DEG = 180 / Math.PI;
@@ -81,6 +83,7 @@
     if (Object.keys(scene).some(key => !['id', 'kind', 'elements', 'options'].includes(key))) errors.push('シーンに知らない項目があります');
     if (!short(scene.id)) errors.push('シーンの id を短い文字列にしてください');
     if (!KINDS.includes(scene.kind)) errors.push('kind を盤の種類から選んでください');
+    if (spaceKind(scene.kind)) return errors.concat(validateSpace(scene));
     if (motionKind(scene.kind)) return errors.concat(validateMotion(scene));
     if (ionKind(scene.kind)) return errors.concat(validateIon(scene));
     if (weatherKind(scene.kind)) return errors.concat(validateWeather(scene));
@@ -206,6 +209,228 @@
   }
 
   function empty() { return { rays: [], angles: [], images: [], marks: [], notes: [], measures: {}, sound: null, force: null, picture: null, matter: null }; }
+
+  function spaceSpec(kind) {
+    return { 'space-sun': ['sun', 'hour', '太陽', 'season'], 'space-stars': ['earth', 'month', '地球', 'time'],
+      'space-moon': ['moon', 'position', '月'], 'space-venus': ['venus', 'position', '金星'] }[kind];
+  }
+  function spaceMeasures(scene) {
+    const [id, field, , option] = spaceSpec(scene.kind);
+    return space[id === 'earth' ? 'stars' : id](scene.elements[0][field], scene.options?.[option]);
+  }
+  function validateSpace(scene) {
+    const [id, field, , option] = spaceSpec(scene.kind), errors = [];
+    if (option ? !record(scene.options) || Object.keys(scene.options).length !== 1 || !Object.hasOwn(scene.options, option) : Object.hasOwn(scene, 'options')) errors.push('必要な切り替えだけを決められた値で入れてください');
+    if (!Array.isArray(scene.elements) || scene.elements.length !== 1 || !record(scene.elements[0]) ||
+        scene.elements[0].id !== id || scene.elements[0].type !== id || Object.keys(scene.elements[0]).some(k => !['id', 'type', field].includes(k))) errors.push('必要な部品と重ならない id を確かめてください');
+    if (!errors.length && !spaceMeasures(scene)) errors.push('時刻・月・位置・切り替えを決められた範囲の整数と値にしてください');
+    return errors;
+  }
+  function moveSpace(scene, id, field, point, key) {
+    const spec = spaceSpec(scene.kind);
+    if (id !== spec[0] || field !== spec[1]) return scene;
+    const positions = spacePositions(scene), current = positions.findIndex(v => v.value === scene.elements[0][field]);
+    let index = current;
+    if (key) {
+      if (!['ArrowLeft', 'ArrowRight'].includes(key)) return scene;
+      index += key === 'ArrowRight' ? 1 : -1;
+      index = scene.kind === 'space-sun' ? clamp(index, 0, positions.length - 1) : (index + positions.length) % positions.length;
+    } else {
+      // 距離の二乗の共通項を除き、巨大な座標でも有限の値で比較する。
+      const scale = Math.max(1, Math.abs(point.x), Math.abs(point.y));
+      const score = v => (v.x * v.x + v.y * v.y) / scale - 2 * (v.x * (point.x / scale) + v.y * (point.y / scale));
+      positions.forEach((v, i) => { if (score(v) < score(positions[index])) index = i; });
+    }
+    if (index === current) return scene;
+    const next = copy(scene); next.elements[0][field] = positions[index].value; return next;
+  }
+  function spaceLayout(kind, w) {
+    const panelWidth = w < 420 ? w : w * .56, moon = kind === 'space-moon';
+    const radius = kind === 'space-sun' ? (w - 76) / 2 : kind === 'space-stars' ? w * (w < 420 ? .24 : .22) :
+      moon ? Math.min(100, (panelWidth - 100) / 2) : Math.min(110, (panelWidth - 70) / 2);
+    return { radius, origin: kind === 'space-sun' ? { x: w / 2, y: radius + 72 } : kind === 'space-stars' ? { x: w / 2, y: radius + 100 } :
+      { x: panelWidth / 2 + (moon ? 12 : 0), y: radius + 90 }, panelWidth };
+  }
+  function spacePositions(scene) {
+    const { radius, origin } = spaceLayout(scene.kind, 600), m = spaceMeasures(scene);
+    if (scene.kind === 'space-sun') {
+      const [, , lo, hi] = config.space.seasons[m.season];
+      return Array.from({ length: hi - lo + 1 }, (_, i) => ({ value: lo + i, ...space.project(space.sun(lo + i, m.season).position, origin, radius) }));
+    }
+    const stars = scene.kind === 'space-stars', moon = scene.kind === 'space-moon', r = scene.kind === 'space-venus' ? radius * config.space.venusRadius / config.space.earthRadius : radius;
+    return Array.from({ length: moon ? 8 : 12 }, (_, i) => {
+      const value = stars ? i + 1 : i, angle = (stars ? space.stars(value, m.time) : moon ? space.moon(value) : space.venus(value)).theta / DEG;
+      return { value, x: origin.x + r * Math.cos(angle), y: origin.y - r * Math.sin(angle) };
+    });
+  }
+
+  function traceSpace(scene, result, layout = {}) {
+    const C = config.space, kind = scene.kind, m = result.measures = spaceMeasures(scene);
+    const math = typeof module === 'object' && module.exports ? require('./view-math.js') : root.Hikari.viewMath;
+    const w = Math.min(600, number(layout.widthPx) && layout.widthPx > 0 ? layout.widthPx : 600), u = 600 / w;
+    const p = result.matter = { kind, narrow: w < 420, rectangles: [], vessels: [], lines: [], polylines: [], points: [], labels: {}, anchors: {}, handles: [], disks: [], positions: [] };
+    const xy = (x, y) => ({ x: x * u, y: y * u }), at = (x, y, r, angle) => ({ x: x + r * Math.cos(angle / DEG), y: y - r * Math.sin(angle / DEG) });
+    const pending = [], rows = []; let bottom = 0;
+    const poly = (key, group, points, color = 'normal', fill, width = 2) => {
+      const item = { key, group, points: points.map(v => xy(v.x, v.y)), color, fill, width };
+      p.polylines.push(item); bottom = Math.max(bottom, ...points.map(v => v.y)); return item;
+    };
+    const arc = (key, group, x, y, rx, ry, a = 0, b = 360, color = 'normal') =>
+      poly(key, group, Array.from({ length: 97 }, (_, i) => ({ x: x + rx * Math.cos((a + (b - a) * i / 96) / DEG), y: y - ry * Math.sin((a + (b - a) * i / 96) / DEG) })), color);
+    const line = (key, group, a, b, color = 'normal', width = 2) => { p.lines.push({ key, group, from: xy(a.x, a.y), to: xy(b.x, b.y), color, width }); bottom = Math.max(bottom, a.y, b.y); };
+    const arrow = (key, group, a, b, color = 'bluePen') => {
+      line(key, group, a, b, color, 3);
+      const d = Math.hypot(b.x - a.x, b.y - a.y), dx = (b.x - a.x) / d, dy = (b.y - a.y) / d;
+      poly(key + '-head', group, [{ x: b.x - 8 * dx + 4 * dy, y: b.y - 8 * dy - 4 * dx }, b, { x: b.x - 8 * dx - 4 * dy, y: b.y - 8 * dy + 4 * dx }], color);
+    };
+    const disk = (key, group, x, y, radius, color) => {
+      arc(key, group, x, y, radius, radius, 0, 360, color).fill = color;
+      p.disks.push({ key, ...xy(x, y), radius: radius * u });
+    };
+    const text = (key, group, value, x, y, width = 100, bounds) => pending.push({ key, group, text: value, x, y, width, bounds });
+    const row = (key, group, value) => rows.push({ key, group, text: value });
+    const anchor = (key, v) => { p.anchors[key] = xy(v.x, v.y); };
+    const body = (id, name, v, lightAngle) => {
+      const group = 'el:' + id;
+      if (lightAngle !== undefined) {
+        disk(id + '-night', group, v.x, v.y, 21, 'text');
+        const points = Array.from({ length: 49 }, (_, i) => at(v.x, v.y, 21, lightAngle - 90 + i * 180 / 48));
+        points.push(points[0]); poly(id + '-day', group, points, 'normal', 'white', 1);
+      } else disk(id, group, v.x, v.y, 15, id === 'sun' ? 'ray' : 'bluePen');
+      text(id, group, name, v.x + 25, v.y - 24, 36);
+      anchor(id, v);
+    };
+    const [id, field, name] = spaceSpec(kind);
+    let current, diagramBottom;
+    const { radius, origin, panelWidth } = spaceLayout(kind, w);
+    if (kind === 'space-sun') {
+      const dome = space.domeOutline(origin, radius);
+      poly('dome', 'el:dome', dome, 'text');
+      const horizon = Array.from({ length: 97 }, (_, i) => space.project({ s: Math.cos(i * Math.PI / 48), e: Math.sin(i * Math.PI / 48), u: 0 }, origin, radius));
+      poly('horizon', 'el:dome', horizon); disk('origin', 'el:dome', origin.x, origin.y, 3, 'text');
+      text('origin', 'el:dome', 'O', origin.x + 12, origin.y + 12, 20);
+      for (const [key, value, v] of [['south', '南', { x: dome.at(-1).x - 25, y: dome.at(-1).y }], ['north', '北', { x: dome[0].x + 8, y: dome[0].y }],
+        ['east', '東', space.project({ s: 0, e: 1, u: 0 }, origin, radius)], ['west', '西', space.project({ s: 0, e: -1, u: 0 }, origin, radius)]]) text(key, 'el:directions', value, v.x, v.y + 12, 20);
+      const seasons = m.season === 'summer' ? ['spring', 'winter'] : m.season === 'winter' ? ['summer', 'spring'] : ['summer', 'winter'];
+      for (const season of [...seasons, m.season]) {
+        const active = season === m.season, [, , lo, hi] = C.seasons[season];
+        // 操作位置は整数時刻のまま、通り道だけを日の出・日の入りまで描く。
+        const samples = Array.from({ length: hi - lo + 1 }, (_, i) => space.project(space.sun(lo + i, season).position, origin, radius));
+        const curve = space.sunPath(season).points.map(v => space.project(v, origin, radius));
+        poly(active ? 'path' : 'path-' + season, active ? 'el:path' : 'el:other-paths', curve, active ? 'ray' : 'normal', undefined, active ? 4 : 1.5);
+        if (active) {
+          p.positions = samples.map((v, i) => ({ ...xy(v.x, v.y), value: lo + i }));
+          samples.forEach((v, i) => { const item = { key: 'hour-' + (lo + i), group: 'el:path', ...xy(v.x, v.y), radius: 2 * u, color: 'ray' }; p.points.push(item); p.disks.push(item); });
+        }
+        else { const v = samples[12 - lo]; text('path-' + season, 'el:other-paths', season === 'spring' ? '春分・秋分' : C.seasons[season][0], v.x + 12, v.y - 28, 80); }
+      }
+      current = space.project(m.position, origin, radius); body('sun', '太陽', current);
+      const noon = space.project(space.sun(12, m.season).position, origin, radius);
+      line('altitude', 'label:altitude', origin, noon, 'green');
+      arc('angle', 'label:altitude', origin.x, origin.y, 32, 32, 180 - m.altitudeNoon, 180, 'green');
+      text('angle', 'label:altitude', String(Number(m.altitudeNoon.toFixed(1))) + '°', origin.x - 82, origin.y - 24, 65);
+      anchor('path', noon);
+      row('path', 'el:path', '太い線：' + C.seasons[m.season][0] + 'の太陽の通り道');
+      row('time', 'label:time', C.seasons[m.season][0] + '・' + m.hour + ' 時');
+      row('altitude', 'label:altitude', '南中高度 ' + Number(m.altitudeNoon.toFixed(1)) + '°');
+      diagramBottom = origin.y + radius * .35 + 60;
+    } else if (kind === 'space-stars') {
+      arc('orbit', 'el:orbit', origin.x, origin.y, radius, radius);
+      p.positions = Array.from({ length: 12 }, (_, i) => ({ value: i + 1, ...xy(...Object.values(at(origin.x, origin.y, radius, space.stars(i + 1, m.time).theta))) }));
+      current = at(origin.x, origin.y, radius, m.theta);
+      body('sun', '太陽', origin); body('earth', '地球', current, m.theta + 180);
+      for (const month of [3, 6, 9, 12]) if (month !== m.month) { const v = at(origin.x, origin.y, radius, space.stars(month, m.time).theta); text('month-' + month, 'el:orbit', month + ' 月', v.x - 16, v.y - 30, 48); }
+      for (let i = 0; i < 4; i++) {
+        const v = at(origin.x, origin.y, radius + 52, i * 90), width = p.narrow && i % 2 === 0 ? 48 : 96;
+        text('star-' + i, 'el:constellations', C.constellations[i], clamp(v.x - width / 2, 8, w - width - 8), v.y - 8, width);
+      }
+      const a = at(origin.x, origin.y, radius + 17, 225), b = at(origin.x, origin.y, radius + 17, 250);
+      arrow('revolve', 'el:orbit', a, b, 'normal'); row('revolve', 'el:orbit', '公転の向き：反時計回り');
+      const from = at(current.x, current.y, 26, m.southDirection), to = at(current.x, current.y, 55, m.southDirection);
+      arrow('south', 'label:south', from, to); row('south', 'label:south', C.times[m.time][0] + 'に南');
+      const hidden = m.hiddenText.includes('あいだ');
+      if (hidden) text('hidden', 'label:hidden', '太陽の方向は見えない', origin.x - 65, origin.y - 60, 112);
+      else { const v = at(origin.x, origin.y, radius + 52, m.theta + 180); text('hidden', 'label:hidden', '（見えない）', clamp(v.x - 48, 8, w - 104), v.y + 26, 96); }
+      row('light', 'el:earth', '地球の輪：白い半分は昼、黒い半分は夜');
+      diagramBottom = origin.y + radius + 100;
+    } else {
+      const moon = kind === 'space-moon';
+      const orbitR = moon ? radius : radius * C.venusRadius / C.earthRadius;
+      arc(moon ? 'orbit' : 'earth-orbit', moon ? 'el:moon' : 'el:orbits', origin.x, origin.y, radius, radius);
+      if (moon) {
+        body('earth', '地球', origin);
+        for (const y of [origin.y - radius, origin.y, origin.y + radius]) arrow('light-' + y, 'el:sunlight', { x: 8, y }, { x: 35, y }, 'ray');
+        text('sunlight', 'el:sunlight', '太陽の光', 8, 12, 100);
+      } else {
+        body('sun', '太陽', origin); body('earth', '地球', at(origin.x, origin.y, radius, 270));
+        arc('venus-orbit', 'el:orbits', origin.x, origin.y, orbitR, orbitR);
+        text('venus-orbit', 'el:orbits', '金星の軌道', origin.x - 40, origin.y - orbitR - 30, 80);
+        text('earth-orbit', 'el:orbits', '地球の軌道', origin.x - 40, origin.y - radius - 55, 80);
+        text('left-side', 'label:left-side', '左がわ：夕方、西の空', 8, origin.y + radius + 60, panelWidth / 2 - 15);
+        text('right-side', 'label:right-side', '右がわ：明け方、東の空', panelWidth / 2 + 5, origin.y + radius + 60, panelWidth / 2 - 15);
+      }
+      current = at(origin.x, origin.y, orbitR, m.theta); body(id, name, current, moon ? 180 : m.theta + 180);
+      p.positions = Array.from({ length: moon ? 8 : 12 }, (_, value) => ({ value, ...xy(...Object.values(at(origin.x, origin.y, orbitR, (moon ? space.moon(value) : space.venus(value)).theta))) }));
+      anchor('orbit', origin); anchor('orbits', origin);
+      diagramBottom = origin.y + radius + (moon ? 70 : 150);
+      const vx = p.narrow ? (w - 180) / 2 : panelWidth + 12, vy = p.narrow ? diagramBottom + 32 : 90, vw = p.narrow ? 180 : w - vx - 10, vh = 140;
+      const frame = { key: 'view', group: 'el:view', ...xy(vx, vy), width: vw * u, height: vh * u, fill: 'text', opacity: 1 }; p.rectangles.push(frame);
+      text('view', 'el:view', '地球から見た' + name, vx, vy - 48, vw);
+      const r = moon ? 42 : 2600 / m.distance, center = { x: vx + vw / 2, y: vy + vh / 2 };
+      if (!moon && !m.visible) { text('invisible', 'el:view', '見えない', center.x - 32, center.y - 8, 80); pending.at(-1).inside = ['view']; pending.at(-1).color = 'white'; }
+      else {
+        arc('view-outline', 'el:view', center.x, center.y, r, r, 0, 360);
+        const outline = space.phaseOutline(m.litFraction, m.litSide, r);
+        if (outline.length) poly('phase-lit', 'el:view', outline.map(v => ({ x: center.x + v.x, y: center.y + v.y })), 'white', 'white', 0);
+      }
+      // 形・時の文は四角の下に保ち、狭い幅でも両方の図を残す。
+      text(moon ? 'phase' : 'shape', moon ? 'label:phase' : 'label:shape', moon ? m.phase : m.visible ? m.shapeText + '・大きさ ' + m.sizeText : '見えない', vx, vy + vh + 16, vw);
+      if (moon) text('when', 'label:when', m.when, vx, vy + vh + 100, vw);
+      else { row('position', 'label:position', '金星の位置 ' + m.placeText); row('when', 'label:when', '見える時 ' + m.when); }
+      row('light', 'el:' + id, name + 'の輪：白い半分は光の当たる側、黒い半分はかげの側');
+      if (moon) row('side', 'label:phase', '光って見える側 ' + m.sideText);
+      diagramBottom = Math.max(diagramBottom, vy + vh + (moon ? 150 : 100));
+      p.viewRadius = r * u;
+    }
+    p.radius = radius * u; p.origin = xy(origin.x, origin.y);
+    p.handles.push({ elementId: id, handle: field, label: name, ...xy(current.x, current.y) });
+    // 名前は図の近くで線と丸を避ける。長い説明は専用の行にまとめる。
+    const occupied = [], segments = [...p.lines, ...p.polylines.flatMap(l => l.points.slice(1).map((to, i) => ({ from: l.points[i], to, width: l.width })))];
+    const wrap = (value, width) => {
+      const tokens = value.match(/\d+(?:\.\d+)?\s*(?:°|時|月)|./gu) || [], lines = []; let line = '';
+      for (const token of tokens) { if (line && math.pictureTextWidth(line + token, 16) > width) { lines.push(line); line = ''; } line += token; }
+      if (line) lines.push(line); return lines;
+    };
+    const put = (item, x, top, lines) => {
+      const label = { ...item, ...xy(x, top + 16), width: item.width * u, lines, color: item.color || 'text', anchor: 'start', attached: true };
+      delete label.bounds; p.labels[label.key] = label; result.marks.push(label);
+      const box = math.labelBox({ ...label, fontSize: 16 * u, textLength: Math.max(...lines.map(t => math.pictureTextWidth(t, 16 * u))) });
+      occupied.push(box); bottom = Math.max(bottom, box.bottom / u); return box;
+    };
+    const priority = item => ['sun', 'earth', 'moon', 'venus'].includes(item.key) ? 0 : item.key.startsWith('star-') ? 1 : item.key === 'hidden' ? 2 : 3;
+    for (const item of pending.sort((a, b) => priority(a) - priority(b))) {
+      const lines = wrap(item.text, item.width), tw = Math.max(...lines.map(t => math.pictureTextWidth(t, 16))), th = lines.length * 19.2;
+      const fits = (x, y) => {
+        const box = { left: x * u, right: (x + tw) * u, top: y * u, bottom: (y + th) * u }, gap = 5 * u;
+        return x >= 6 && x + tw <= w - 6 && y >= 6 && y + th <= diagramBottom &&
+          !occupied.some(b => box.left - gap < b.right && box.right + gap > b.left && box.top - gap < b.bottom && box.bottom + gap > b.top) &&
+          !p.rectangles.some(r => !item.inside?.includes(r.key) && box.left < r.x + r.width + gap && box.right > r.x - gap && box.top < r.y + r.height + gap && box.bottom > r.y - gap) &&
+          !segments.some(l => math.crossesBox({ x1:l.from.x, y1:l.from.y, x2:l.to.x, y2:l.to.y }, box, (l.width / 2 + 3) * u)) &&
+          !p.disks.some(d => Math.hypot(Math.max(box.left - d.x, 0, d.x - box.right), Math.max(box.top - d.y, 0, d.y - box.bottom)) < d.radius + gap);
+      };
+      let candidate = fits(item.x, item.y) ? { x: item.x, y: item.y } : null;
+      if (!candidate) {
+        const candidates = [];
+        for (let y = 6; y + th <= diagramBottom; y += 6) for (let x = 6; x + tw <= w - 6; x += 6) candidates.push({ x, y });
+        candidates.sort((a,b) => Math.hypot(a.x-item.x,a.y-item.y)-Math.hypot(b.x-item.x,b.y-item.y));
+        candidate = candidates.find(v => fits(v.x, v.y));
+      }
+      if (candidate) put(item, candidate.x, candidate.y, lines);
+      else put(item, 8, Math.max(bottom, diagramBottom) + 12, wrap(item.text, w - 16));
+    }
+    for (const item of rows) { item.width = w - 16; put(item, 8, bottom + 12, wrap(item.text, item.width)); }
+    p.boardHeight = (bottom + 12) * u;
+  }
 
   function motionMeasures(scene) {
     const o = scene.options, e = scene.elements;
@@ -1936,6 +2161,7 @@
     const result = empty();
     const errors = validateScene(scene);
     if (errors.length) { result.notes.push('この図は表示できません', ...errors); return result; }
+    if (spaceKind(scene.kind)) { traceSpace(scene, result, layout); return result; }
     if (motionKind(scene.kind)) { traceMotion(scene, result, layout); return result; }
     if (ionKind(scene.kind)) { traceIon(scene, result, layout); return result; }
     if (weatherKind(scene.kind)) { traceWeather(scene, result, layout); return result; }
@@ -1954,6 +2180,10 @@
 
   function handles(scene) {
     if (validateScene(scene).length) return [];
+    if (spaceKind(scene.kind)) {
+      const [elementId, handle, label] = spaceSpec(scene.kind), position = spacePositions(scene).find(v => v.value === scene.elements[0][handle]);
+      return [{ elementId, handle, label, x: position.x, y: position.y }];
+    }
     if (motionKind(scene.kind)) return trace(scene).matter.handles;
     if (ionKind(scene.kind)) return scene.kind === 'ion-atom' ? [] : [{ elementId: scene.elements[0].id, handle: ionSpec(scene.kind)[1], label: scene.kind === 'ion-neutral' ? '加えた量' : '時間', ...trace(scene).matter.handle }];
     if (weatherKind(scene.kind)) return [{ elementId: scene.elements[0].id, handle: weatherSpec(scene.kind)[1], label: weatherSpec(scene.kind)[3], ...trace(scene).matter.handle }];
@@ -2080,6 +2310,7 @@
   }
 
   function stepHandle(scene, elementId, handle, key) {
+    if (!validateScene(scene).length && spaceKind(scene.kind)) return moveSpace(scene, elementId, handle, null, key);
     if (!validateScene(scene).length && motionKind(scene.kind)) return moveMotion(scene, elementId, handle, null, key);
     if (validateScene(scene).length) return scene;
     if (ionKind(scene.kind)) {
@@ -2123,6 +2354,7 @@
   }
 
   function moveElement(scene, elementId, handle, point) {
+    if (!validateScene(scene).length && spaceKind(scene.kind)) return number(point?.x) && number(point?.y) ? moveSpace(scene, elementId, handle, point) : scene;
     if (!validateScene(scene).length && motionKind(scene.kind)) return number(point?.x) && number(point?.y) ? moveMotion(scene, elementId, handle, point) : scene;
     if (!record(point) || !number(point.x) || !number(point.y)) return scene;
     if (!handles(scene).some(h => h.elementId === elementId && h.handle === handle)) return scene;
@@ -2245,6 +2477,12 @@
   }
 
   function setOption(scene, key, value) {
+    if (!validateScene(scene).length && spaceKind(scene.kind)) {
+      if (!Object.hasOwn(scene.options || {}, key) || scene.options[key] === value) return scene;
+      const next = copy(scene); next.options[key] = value;
+      if (scene.kind === 'space-sun' && typeof value === 'string' && Object.hasOwn(config.space.seasons, value) && !space.sun(next.elements[0].hour, value)) next.elements[0].hour = 12;
+      return validateScene(next).length ? scene : next;
+    }
     if (!validateScene(scene).length && motionKind(scene.kind)) {
       if (!Object.hasOwn(scene.options, key) || scene.options[key] === value) return scene;
       const next = copy(scene); next.options[key] = value;

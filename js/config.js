@@ -171,6 +171,20 @@
       maxMirrorTiltDeg: 40, minLength: 40, minObjectHeight: 10, maxObjectHeight: 100,
       minBeamOffset: 20, maxBeamOffset: 100, eyeSpread: 12,
     }),
+    space: Object.freeze({
+      latitude: 35, tilt: 23.4, hourAngle: 15,
+      seasons: Object.freeze({ spring: ['春分', 0, 6, 18], summer: ['夏至', 23.4, 5, 19], autumn: ['秋分', 0, 6, 18], winter: ['冬至', -23.4, 8, 16] }),
+      times: Object.freeze({ evening: ['夕方', -90], midnight: ['真夜中', 0], dawn: ['明け方', 90] }),
+      constellations: Object.freeze(['ペガスス座', 'オリオン座', 'しし座', 'さそり座']),
+      earthRadius: 150, venusRadius: 108, moonPositions: 8, venusPositions: 12,
+      projection: Object.freeze({ eastX: .15, eastY: .35 }),
+      moonPhases: Object.freeze([
+        ['新月', '見えない', '見えない'], ['三日月', '右がわが細く', '夕方、西の空'],
+        ['上弦の月', '右半分', '夕方、南の空'], ['満月の前のふくらんだ月', '右がわが大きく', '夕方、南東の空'],
+        ['満月', '全体', '真夜中、南の空'], ['満月のあとのふくらんだ月', '左がわが大きく', '明け方、南西の空'],
+        ['下弦の月', '左半分', '明け方、南の空'], ['明け方の細い月', '左がわが細く', '明け方、東の空'],
+      ]),
+    }),
     colors: Object.freeze({
       ray: '#B45C00', bluePen: '#176AA3', redPen: '#B23A36', normal: '#67748B',
       green: '#216E43', paper: '#FAF7EE', blue: '#1A5CFF', background: '#EEF3FF',

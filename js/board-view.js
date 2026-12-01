@@ -21,7 +21,8 @@
     const obstacles = handles.map(handle => ({ x: handle.x, y: handle.y, r: size.knobRadius }));
     const padding = 3 * size.unitPerPx;
     if (result.matter) {
-      obstacles.forEach(circle => { circle.r = result.matter.narrow || result.matter.kind.startsWith('motion-') || result.matter.kind.startsWith('ion-') || result.matter.kind.startsWith('weather-') || result.matter.kind.startsWith('elec-') ? size.knobRadius : size.hitRadius; });
+      obstacles.forEach(circle => { circle.r = result.matter.narrow || result.matter.kind.startsWith('space-') || result.matter.kind.startsWith('motion-') || result.matter.kind.startsWith('ion-') || result.matter.kind.startsWith('weather-') || result.matter.kind.startsWith('elec-') ? size.knobRadius : size.hitRadius; });
+      (result.matter.disks || []).forEach(d => obstacles.push({ x: d.x, y: d.y, r: d.radius + padding }));
       const graph = result.matter.graph;
       const frames = [...result.matter.rectangles, ...result.matter.vessels].filter(frame => !(result.matter.kind.startsWith('weather-') && frame.key === 'cloud-zone'));
       result.matter.points.forEach(point => obstacles.push({ x: point.x, y: point.y, r: point.radius + padding }));
@@ -275,7 +276,7 @@
       // 時間割を作った幅と現在の幅が違うときは、同じ手の参照を今の図へ解き直す。
       // 形・文字の順番と進み具合を保ち、毎コマの trace や DOM の作り直しはしない。
       // 化学反応式は600pxを境に表の行と凡例が変わるため、現在の幅の参照を使う。
-      if (board.scene.kind.startsWith('motion-') || board.scene.kind.startsWith('ion-') || board.scene.kind.startsWith('weather-') || board.scene.kind.startsWith('elec-') || board.scene.kind === 'chem-equation' ||
+      if (board.scene.kind.startsWith('space-') || board.scene.kind.startsWith('motion-') || board.scene.kind.startsWith('ion-') || board.scene.kind.startsWith('weather-') || board.scene.kind.startsWith('elec-') || board.scene.kind === 'chem-equation' ||
           ['chem-mass', 'chem-decompose', 'chem-heat'].includes(board.scene.kind) &&
           !!drawingState.chemNarrow !== !!drawingResult?.matter?.narrow) {
         const runs = [];
@@ -714,6 +715,7 @@
       let result = scene.trace(board.scene, layout);
       const s = math.sizes(width), f = s.textSize / 16;
       math.layoutMotion(result, s);
+      math.layoutSpace(result, s);
       s.boardHeight = boardHeight = result.matter?.boardHeight || H;
       attribute(svg, 'viewBox', '0 0 600 ' + s.boardHeight);
       svg.style.aspectRatio = '600 / ' + s.boardHeight;
@@ -730,7 +732,7 @@
         const groupedRows = result.matter.belowRows || [];
         const groupedKeys = groupedRows.flatMap(row => row.keys || [row.key]);
         const rows = [...groupedRows, ...data.labels.flatMap((label, i) => places[i].hidden && !label.axis && !groupedKeys.includes(label.id.slice(5)) && !(modelBelow && label.modelGroup) ?
-          [{ key: label.id.slice(5), text: label.text, color: label.color, singleLine: !result.matter.kind.startsWith('motion-') && !result.matter.kind.startsWith('ion-') && !result.matter.kind.startsWith('weather-') && !result.matter.kind.startsWith('elec-') && !result.matter.kind.startsWith('chem-') && result.matter.labels[label.id.slice(5)].below }] : [])];
+          [{ key: label.id.slice(5), text: label.text, color: label.color, singleLine: !result.matter.kind.startsWith('space-') && !result.matter.kind.startsWith('motion-') && !result.matter.kind.startsWith('ion-') && !result.matter.kind.startsWith('weather-') && !result.matter.kind.startsWith('elec-') && !result.matter.kind.startsWith('chem-') && result.matter.labels[label.id.slice(5)].below }] : [])];
         if (modelBelow) rows.push({ key: 'model', keys: ['model', 'state', 'state-note'],
           text: '粒のモデル: ' + result.matter.labels.state.text + '（' + result.matter.labels['state-note'].text + '）' });
         if (axes.some(i => places[i].hidden)) {
@@ -744,8 +746,8 @@
           if (row.keys) el.setAttribute('data-matter-keys', row.keys.join(' '));
           if (row.color) el.style.color = row.color;
           if (row.singleLine) el.style.whiteSpace = 'nowrap';
-          const wrapUnits = result.matter.kind.startsWith('motion-') || result.matter.kind.startsWith('ion-') || result.matter.kind.startsWith('weather-') || result.matter.kind.startsWith('elec-') || result.matter.kind.startsWith('chem-');
-          const motionUnits = result.matter.kind.startsWith('motion-');
+          const wrapUnits = result.matter.kind.startsWith('space-') || result.matter.kind.startsWith('motion-') || result.matter.kind.startsWith('ion-') || result.matter.kind.startsWith('weather-') || result.matter.kind.startsWith('elec-') || result.matter.kind.startsWith('chem-');
+          const motionUnits = result.matter.kind.startsWith('space-') ? 'space' : result.matter.kind.startsWith('motion-');
           (row.singleLine ? [row.text] : wrapUnits ? math.unitTextChunks(row.text, motionUnits) : math.pictureTextChunks(row.text)).forEach((chunk, i) => {
             if (i) el.appendChild(doc.createElement('wbr'));
             const span = doc.createElement('span');
@@ -962,7 +964,7 @@
           stroke: C.text, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }, group);
         if (result.sound || result.force || result.matter) svgNode('text', { class: 'knob-mark', x: 0, y: s.textSize * .35, 'text-anchor': 'middle',
           'font-size': s.textSize, fill: C.bluePen, 'aria-hidden': 'true', 'pointer-events': 'none' }, group,
-          ['force-arrow', 'motion-compose'].includes(board.id) ? '✥' : ['amplitude', 'pluck', 'sugar', 'water', 'height'].includes(handle.handle) ? '↕' : '↔');
+          (board.id.startsWith('space-') || ['force-arrow', 'motion-compose'].includes(board.id)) ? '✥' : ['amplitude', 'pluck', 'sugar', 'water', 'height'].includes(handle.handle) ? '↕' : '↔');
         svgNode('circle', { r: s.hitRadius, fill: 'transparent', 'pointer-events': 'all' }, group);
       });
       for (const [key, group] of handleNodes) {
@@ -1100,7 +1102,7 @@
     }
 
     function dragLayout(event, handle) {
-      if (!/^(motion|ion|weather)-/.test(board.scene.kind)) return undefined;
+      if (!/^(space|motion|ion|weather)-/.test(board.scene.kind)) return undefined;
       const measured = svg.getBoundingClientRect();
       const rect = { left: measured.left, top: measured.top, width: measured.width, height: measured.height };
       if (!math.toBoardPoint(event.clientX, event.clientY, rect, boardHeight)) return null;
