@@ -23,6 +23,7 @@ python -m http.server 8000 --bind 127.0.0.1
 
 - **タブレットやスマホで開く:** https://schooldatahuruyama-lgtm.github.io/katekyo/ を Safari・Chrome・Edge で開く。一度開けば、通信がなくても使えます。
 - 盤を直接開く: `…/katekyo/?board=reflect`（`straight`・`reflect`・`mirror-image`・`refract`・`lens`・`lens-image`・`sound-wave`・`sound-string`・`sound-speed`・`force-spring`・`force-arrow`・`force-balance`・`bio-flower`・`bio-plants`・`bio-animals`）。
+- 理科クエストの中から開く: `…/katekyo/?board=<id>&embed=1`（「← ボード一覧」を出さず、親のページへ準備ができたことと高さを知らせる）。
 - 公開版はリポジトリ https://github.com/schooldatahuruyama-lgtm/katekyo の `pages` ブランチ（アプリに必要なファイルだけ）から配信されます。
 - 更新の手順: `sw.js` の `VERSION` を上げて master にコミットしたあと、このフォルダで次を実行する。1〜2 分で公開版が入れ替わります。
   ```

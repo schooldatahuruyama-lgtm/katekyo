@@ -123,6 +123,7 @@
     const doc = host.ownerDocument, win = doc.defaultView;
     const all = boards.list(), ids = all.map(board => board.id);
     let view = null, connection = null, heading = null, closeExplanation = () => {};
+    let embedWatch = null, embedHeight = null;
     let storage;
     try { storage = win.localStorage; } catch (_) { /* 保存できなくても、その場で使える。 */ }
     const settings = prefs.load(storage, scripts.TEACHERS.map(teacher => teacher.id), scripts.DEFAULT_TEACHER);
@@ -170,9 +171,24 @@
       }
       render(true);
     }
-    function header(frame, board) {
+    function stopEmbed() {
+      if (embedWatch) { embedWatch.disconnect(); embedWatch = null; }
+      embedHeight = null;
+    }
+    // うめこみのとき、親のページへ盤の id と高さだけを知らせる。失敗しても盤はそのまま使える。
+    function postEmbed(type, id) {
+      try {
+        // 枠（iframe）の高さではなく、中身（#app）の下の端を測る。中身が低くなったときも小さい値が届く。
+        const rect = typeof host.getBoundingClientRect === 'function' ? host.getBoundingClientRect() : null;
+        const height = rect && Number.isFinite(rect.bottom) ? rect.bottom + (win.scrollY || 0) : doc.documentElement.scrollHeight;
+        if (type === 'size' && height === embedHeight) return;
+        embedHeight = height;
+        win.parent.postMessage(entry.embedMessage(type, id, height), '*');
+      } catch (_) { /* 親へ知らせられなくても続ける。 */ }
+    }
+    function header(frame, board, embed) {
       const bar = element('header', 'bar', undefined, frame);
-      if (board) button('back', '← ボード一覧', bar, () => navigate(null));
+      if (board && !embed) button('back', '← ボード一覧', bar, () => navigate(null));
       heading = element(board ? 'h1' : 'div', board ? 'board-title' : 'brand', board ? board.title : 'ひかりボード', bar);
       if (board) heading.tabIndex = -1;
       const statuses = element('div', 'statuses', undefined, bar);
@@ -617,16 +633,29 @@
       if (mode === 'start') chooseTeacher(settings.teacher);
     }
     function render(focus = false) {
-      closeExplanation();
+      closeExplanation(); stopEmbed();
       if (view) { view.destroy(); view = null; }
       host.replaceChildren();
       const parsed = entry.parseBoardParam(win.location.search, ids);
+      const embed = entry.parseEmbedParam(win.location.search);
       const board = parsed.boardId ? boards.get(parsed.boardId) : null;
-      const frame = element('div', 'frame', undefined, host);
-      header(frame, board);
+      const frame = element('div', embed ? 'frame embed' : 'frame', undefined, host);
+      header(frame, board, embed);
       doc.title = board ? board.title + ' | ひかりボード' : 'ひかりボード';
-      if (board) openBoard(frame, board); else home(frame, parsed.error);
+      if (board) openBoard(frame, board);
+      else if (embed) element('p', 'notice', '指定された盤が見つかりませんでした', frame).setAttribute('role', 'status');
+      else home(frame, parsed.error);
       if (focus) { heading.focus({ preventScroll: true }); win.scrollTo(0, 0); }
+      if (embed && win.parent && win.parent !== win) {
+        const id = board ? board.id : null;
+        postEmbed(board ? 'ready' : 'error', id);
+        if (typeof win.ResizeObserver === 'function') {
+          try {
+            embedWatch = new win.ResizeObserver(() => postEmbed('size', id));
+            embedWatch.observe(host);
+          } catch (_) { embedWatch = null; }
+        }
+      }
     }
     const popstate = () => render(true);
     win.addEventListener('popstate', popstate);
@@ -634,7 +663,7 @@
     win.addEventListener('offline', updateConnection);
     render(); registerWorker(win);
     return { destroy() {
-      closeExplanation();
+      closeExplanation(); stopEmbed();
       if (view) view.destroy();
       win.removeEventListener('popstate', popstate);
       win.removeEventListener('online', updateConnection);
