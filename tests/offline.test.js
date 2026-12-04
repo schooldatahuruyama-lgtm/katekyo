@@ -106,6 +106,12 @@ test('オフラインでも ?board= 付きの移動はキャッシュ済みの�
     respondWith: promise => { response = promise; } });
   assert.equal(await response, page);
   assert.ok(requested.includes('https://example.test/app/index.html'));
+  // うめこみ（&embed=1）と、index.html を付けた開き方も同じ入口を返す
+  for (const url of ['https://example.test/app/?board=lens&embed=1', 'https://example.test/app/index.html?board=lens&embed=1']) {
+    let other;
+    sw.handlers.fetch({ request: { url, method: 'GET', mode: 'navigate' }, respondWith: promise => { other = promise; } });
+    assert.equal(await other, page, url);
+  }
 });
 
 test('他のサイトや POST は Service Worker が処理しない', () => {

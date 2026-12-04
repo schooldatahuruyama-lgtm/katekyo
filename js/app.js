@@ -180,9 +180,10 @@
       try {
         // 枠（iframe）の高さではなく、中身（#app）の下の端を測る。中身が低くなったときも小さい値が届く。
         const rect = typeof host.getBoundingClientRect === 'function' ? host.getBoundingClientRect() : null;
-        const height = rect && Number.isFinite(rect.bottom) ? rect.bottom + (win.scrollY || 0) : doc.documentElement.scrollHeight;
+        const height = Math.ceil(rect && Number.isFinite(rect.bottom) ? rect.bottom + (win.scrollY || 0) : doc.documentElement.scrollHeight);
         if (type === 'size' && height === embedHeight) return;
         embedHeight = height;
+        // 送るのは盤の id と高さだけなので、送り先はしぼらない。ほかの中身を足すときは、送り先をしぼる。
         win.parent.postMessage(entry.embedMessage(type, id, height), '*');
       } catch (_) { /* 親へ知らせられなくても続ける。 */ }
     }
