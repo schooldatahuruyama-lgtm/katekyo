@@ -1929,7 +1929,7 @@ function screen(search = '', width = 600, options = {}) {
     scriptsBio1: require('../content/scripts-bio1.js'), voiceDataBio1: require('../content/voice-bio1.js'),
     scriptsForce: require('../content/scripts-force.js'), voiceDataForce: require('../content/voice-force.js'),
     scriptsSound: require('../content/scripts-sound.js'), voiceDataSound: require('../content/voice-sound.js'),
-    scripts: require('../content/scripts-light.js'), voiceData: options.voiceData || require('../content/voice-light.js'),
+    scripts: options.scripts || require('../content/scripts-light.js'), voiceData: options.voiceData || require('../content/voice-light.js'),
     explain: options.explain || require('../js/explain.js'), prefs: require('../js/prefs.js'), voice: options.voice || require('../js/voice.js'),
     geometry: require('../js/geometry.js'), viewMath: options.viewMath || view, boards: options.boards || boards,
     scene: options.scene || scene, entry: require('../js/entry.js') } });
@@ -2332,6 +2332,172 @@ function startLesson(ui, audio = false) {
   if (!audio) ui.button('音声なしで見る').dispatch('click');
 }
 
+function controlRow(ui) { return ui.find(el => el.className.split(' ').includes('controls')); }
+function controlButtons(ui) { return elements(ui, el => el.tagName === 'button' && el.parent?.className === 'seg'); }
+function controlRing(ui) { return ui.find(el => el.className === 'controls-ring'); }
+function controlHint(ui) { return ui.find(el => el.className.split(' ').includes('controls-hint')); }
+
+for (const { id } of boards.list()) {
+  test(`${id}: 説明の全手で切り替えを表示・ロックし、完了・再説明でも同じ列を使う`, () => {
+    let board;
+    const ui = screen('?board=' + id, 320, { boards: { ...boards, get(key) { board = boards.get(key); return board; } } });
+    startLesson(ui); ui.button('止める').dispatch('click');
+    const initial = JSON.stringify(board.scene), row = controlRow(ui), parent = row.parent;
+    const position = parent.children.indexOf(row), buttons = controlButtons(ui);
+    const steps = boardScripts(id).BOARDS[id];
+    const count = board.controls.reduce((sum, control) => sum + control.choices.length, 0);
+    assert.equal(buttons.length, count);
+    assert.equal(parent.children[position - 1].className, 'cap');
+    assert.ok(position < parent.children.indexOf(ui.find(el => el.className === 'explain-controls')));
+    for (let index = 0; index < steps.length; index++) {
+      assert.equal(row.hidden, !count, `手 ${index + 1}`);
+      assert.equal(controlRow(ui), row); assert.equal(row.parent, parent);
+      assert.equal(parent.children.indexOf(row), position);
+      assert.equal(!!controlRing(ui), !!count && steps[index].draw.includes('point:controls'));
+      if (count) {
+        assert.equal(row.getAttribute('aria-label'), '切り替え（説明がおわると押せます）');
+        assert.equal(controlHint(ui).hidden, false);
+        assert.equal(controlHint(ui).textContent, '説明がおわると押せるよ');
+        let n = 0;
+        for (const control of board.controls) for (const choice of control.choices) {
+          const button = buttons[n++];
+          assert.equal(button.getAttribute('aria-disabled'), 'true');
+          assert.equal(button.disabled, false); assert.notEqual(button.tabIndex, -1);
+          const value = id === 'bio-reflex' && control.key === 'spot' ? scene.trace(board.scene).measures.spot : board.scene.options[control.key];
+          assert.equal(button.getAttribute('aria-pressed'), String(value === choice.value));
+          button.dispatch('click');
+          for (const key of ['Enter', ' ']) {
+            let prevented = false;
+            button.dispatch('keydown', { key, preventDefault() { prevented = true; } });
+            assert.equal(prevented, true);
+          }
+        }
+        assert.equal(JSON.stringify(board.scene), initial);
+      } else assert.equal(controlHint(ui), null);
+      // 止めたまま幅を変えても、列と初期値が変わらない。
+      if (index === 0) for (const width of [1240, 320]) {
+        ui.resize(width); assert.equal(row.hidden, !count);
+        assert.ok(buttons.every(button => button.getAttribute('aria-disabled') === 'true'));
+      }
+      ui.button('次へ ▶').dispatch('click');
+      assert.equal(row.hidden, !count);
+      ui.button('次へ ▶').dispatch('click');
+    }
+    assert.equal(controlRow(ui), row); assert.equal(parent.children.indexOf(row), position);
+    assert.equal(controlRing(ui), null);
+    assert.ok(buttons.every(button => !button.hasAttribute('aria-disabled')));
+    if (count) {
+      assert.equal(controlHint(ui).hidden, true);
+      const alternative = buttons.find(button => button.getAttribute('aria-pressed') === 'false' && !button.disabled);
+      alternative.dispatch('click'); assert.notEqual(JSON.stringify(board.scene), initial);
+    }
+    ui.button('もう一度、説明を見る').dispatch('click');
+    ui.button('音声なしで見る').dispatch('click');
+    assert.equal(controlRow(ui), row); assert.equal(row.hidden, !count);
+    assert.ok(buttons.every(button => button.getAttribute('aria-disabled') === 'true'));
+    ui.button('とばして自分で動かす').dispatch('click');
+    assert.equal(controlRing(ui), null);
+    assert.ok(buttons.every(button => !button.hasAttribute('aria-disabled')));
+    if (count) assert.equal(controlHint(ui).hidden, true);
+  });
+}
+
+function controlsScript(draws) {
+  return { ...scripts, BOARDS: { ...scripts.BOARDS, refract: draws.map(draw => ({ ...scripts.BOARDS.refract[0], draw })) } };
+}
+for (const reduced of [false, true]) for (const draws of [
+  [['point:controls']], [['point:controls'], ['point:controls'], ['el:source'], ['point:controls']],
+]) test(`切り替えのわく: 最初・最後・連続・もどる・1手だけ、動きをへらす${reduced}、${draws.length}手`, () => {
+  const ui = screen('?board=refract', 320, { reduced, scripts: controlsScript(draws) }); startLesson(ui);
+  ui.button('止める').dispatch('click');
+  let previous;
+  for (let i = 0; i < draws.length; i++) {
+    const ring = controlRing(ui);
+    assert.equal(!!ring, draws[i].includes('point:controls'));
+    if (ring) {
+      assert.equal(ring.parent, controlRow(ui)); assert.notEqual(ring, previous);
+      previous = ring;
+    }
+    ui.button('次へ ▶').dispatch('click');
+    assert.equal(pointHighlights(ui).length, 0); assert.equal(controlRing(ui), ring);
+    if (i + 1 < draws.length) ui.button('次へ ▶').dispatch('click');
+  }
+  if (draws.length > 1) {
+    ui.button('◀ もどる').dispatch('click'); assert.equal(controlRing(ui), null);
+    ui.button('◀ もどる').dispatch('click'); assert.ok(controlRing(ui));
+    assert.notEqual(controlRing(ui), previous);
+  }
+  ui.button('とばして自分で動かす').dispatch('click');
+  assert.equal(controlRing(ui), null); assert.equal(controlHint(ui).hidden, true);
+  const choice = controlButtons(ui).find(button => button.getAttribute('aria-pressed') === 'false');
+  choice.dispatch('click'); assert.equal(choice.getAttribute('aria-pressed'), 'true');
+});
+
+for (const reduced of [false, true]) test(`押せない知らせは連打しても1秒で戻り、再通知・終了・破棄に対応: ${reduced}`, () => {
+  const ui = screen('?board=refract', 320, { reduced });
+  const app = ui.api.app.start(ui.host); ui.button('音声なしで見る').dispatch('click'); ui.button('止める').dispatch('click');
+  const button = controlButtons(ui)[0], hint = controlHint(ui), live = ui.find(el => el.className === 'controls-live');
+  assert.equal(live.getAttribute('aria-live'), 'polite'); assert.equal(live.textContent, '');
+  button.dispatch('click'); assert.match(hint.className, /attention/);
+  assert.equal(live.textContent, hint.textContent);
+  ui.advance(600); const pending = ui.timers.size;
+  button.dispatch('click'); button.dispatch('keydown', { key: 'Enter' }); button.dispatch('keydown', { key: ' ' });
+  assert.equal(ui.timers.size, pending);
+  ui.advance(399); assert.match(hint.className, /attention/);
+  ui.advance(1); assert.equal(hint.className, 'controls-hint'); assert.equal(live.textContent, '');
+  button.dispatch('click'); assert.equal(live.textContent, hint.textContent);
+  ui.button('とばして自分で動かす').dispatch('click');
+  assert.equal(live.textContent, ''); assert.equal(hint.className, 'controls-hint');
+  ui.button('もう一度、説明を見る').dispatch('click'); ui.button('音声なしで見る').dispatch('click');
+  button.dispatch('click'); app.destroy(); assert.equal(ui.timers.size, 0);
+  ui.advance(1000); assert.equal(ui.host.children.length, 0);
+});
+
+for (const definition of [undefined, null, {}, 'controls', [], [null], [{ key: 'medium', choices: [] }],
+  [{ key: 'medium', choices: null }], [{ key: 'medium', choices: [null] }],
+  [{ key: 'medium', label: '切り替え', choices: [1, '1', null, '長'.repeat(1000)].map(value => ({ value, label: String(value) })) }],
+]) test(`不正な切り替え定義も説明・操作時に例外を出さない: ${JSON.stringify(definition)?.slice(0, 80)}`, () => {
+  const ui = screen('?board=refract', 320, { scripts: controlsScript([['point:controls']]), boards: { ...boards, get(id) {
+    const board = boards.get(id);
+    Object.defineProperty(board, 'controls', { value: definition, configurable: true }); return board;
+  } } });
+  startLesson(ui);
+  const buttons = controlButtons(ui), row = controlRow(ui);
+  assert.equal(row.hidden, buttons.length === 0);
+  assert.equal(!!controlRing(ui), buttons.length > 0);
+  assert.ok(buttons.every(button => button.getAttribute('aria-pressed') === 'false'));
+  buttons.forEach(button => button.dispatch('click'));
+  ui.resize(1240); ui.resize(320);
+  ui.button('とばして自分で動かす').dispatch('click');
+  buttons.forEach(button => assert.doesNotThrow(() => button.dispatch('click')));
+  assert.equal(row.hidden, buttons.length === 0);
+});
+
+test('ボタンの列がないときは盤の下の point:controls を残す', () => {
+  const ui = screen('?board=refract', 320, { scripts: controlsScript([['point:controls']]), boards: { ...boards, get(id) {
+    const board = boards.get(id); Object.defineProperty(board, 'controls', { value: [], configurable: true }); return board;
+  } } });
+  startLesson(ui); ui.advance(300);
+  assert.equal(controlRow(ui).hidden, true); assert.equal(controlHint(ui), null); assert.equal(controlRing(ui), null);
+  assert.ok(pointHighlights(ui).length > 0);
+});
+
+test('見るだけの色は4.5以上のコントラスト、14px以上、折り返しと動きをへらす指定がある', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../css/app.css'), 'utf8');
+  const luminance = hex => hex.match(/\w\w/g).map(n => parseInt(n, 16) / 255)
+    .map(n => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4).reduce((sum, n, i) => sum + n * [.2126, .7152, .0722][i], 0);
+  for (const [foreground, background] of [['69707e', 'f3f4f6'], ['1e3a8a', 'e7edfb'], ['5b6577', 'faf7ee']]) {
+    assert.ok((luminance(background) + .05) / (luminance(foreground) + .05) >= 4.5);
+    assert.ok(html.includes('#' + foreground));
+  }
+  assert.match(html, /\.controls\.look \.seg button \{[^}]*font-size: 14px/s);
+  assert.match(html, /prefers-reduced-motion: reduce[^}]*\.controls-ring \{ animation: none; box-shadow: none;/s);
+  assert.match(html, /\.controls-hint\.attention \{ font-weight: 400; color: #1e3a8a;/);
+  assert.match(css, /\.seg \{[^}]*flex-wrap: wrap/s);
+  assert.match(css, /\.seg button \{ max-width: 100%; overflow-wrap: anywhere;/);
+});
+
 function animationBoard(id = 'reflect', width = 600) {
   const calls = { trace: 0, handles: 0, sizes: 0, placeLabels: 0, change: 0 };
   const counted = (source, key) => (...args) => { calls[key]++; return source[key](...args); };
@@ -2392,23 +2558,27 @@ for (const teacher of scripts.TEACHERS) for (const action of ['back', 'next', 's
     const ui = screen('?board=earth-volcano', 279, { saved: JSON.stringify({ teacher: teacher.id }) });
     startLesson(ui);
     const advanceSteps = count => { for (let i = 0; i < count * 2; i++) ui.button('次へ ▶').dispatch('click'); };
+    const ring = () => ui.find(el => el.className === 'controls-ring');
     advanceSteps(3); ui.advance(300);
-    assert.ok(pointHighlights(ui).length > 0);
+    assert.ok(ring()); assert.equal(pointHighlights(ui).length, 0);
     if (action === 'back') {
+      const previous = ring();
       ui.button('◀ もどる').dispatch('click'); assert.equal(pointHighlights(ui).length, 0);
-      ui.advance(300); assert.ok(pointHighlights(ui).length > 0);
-      ui.button('次へ ▶').dispatch('click'); assert.equal(pointHighlights(ui).length, 0);
+      assert.ok(ring()); assert.notEqual(ring(), previous);
+      ui.advance(300); assert.ok(ring());
+      ui.button('次へ ▶').dispatch('click'); assert.ok(ring());
     } else if (action === 'next') {
-      ui.button('次へ ▶').dispatch('click'); assert.equal(pointHighlights(ui).length, 0);
-      ui.button('次へ ▶').dispatch('click'); ui.advance(300); assert.equal(pointHighlights(ui).length, 0);
+      ui.button('次へ ▶').dispatch('click'); assert.ok(ring());
+      ui.button('次へ ▶').dispatch('click'); ui.advance(300); assert.equal(ring(), null);
     } else if (action === 'teacher') {
-      ui.button('先生をかえる').dispatch('click'); assert.equal(pointHighlights(ui).length, 0);
+      ui.button('先生をかえる').dispatch('click'); assert.equal(ring(), null);
       const next = scripts.TEACHERS[(scripts.TEACHERS.indexOf(teacher) + 1) % scripts.TEACHERS.length];
       ui.button(next.name).dispatch('click'); ui.button('音声なしで見る').dispatch('click');
       assert.equal(pointHighlights(ui).length, 0);
-      advanceSteps(3); ui.advance(300); assert.ok(pointHighlights(ui).length > 0);
+      advanceSteps(3); ui.advance(300); assert.ok(ring());
     }
     ui.button('とばして自分で動かす').dispatch('click');
+    assert.equal(ring(), null);
     assert.equal(pointHighlights(ui).length, 0);
     ui.advance(10000); assert.equal(pointHighlights(ui).length, 0);
     assert.equal(ui.find(el => el.className === 'after').hidden, false);
@@ -3121,6 +3291,10 @@ for (const { id } of boards.list()) {
     for (let time = 0; time <= limit && !ui.find(el => el.className === 'explain-controls').hidden; time += 100) {
       assert.equal(ui.find(el => el.attributes.class === 'handle'), null);
       assert.equal(ui.find(el => el.className === 'after').hidden, true);
+      const buttons = controlButtons(ui);
+      assert.equal(controlRow(ui).hidden, !buttons.length);
+      assert.ok(buttons.every(button => button.getAttribute('aria-disabled') === 'true' && !button.disabled));
+      if (buttons.length) assert.equal(controlHint(ui).hidden, false);
       const index = steps.findIndex(step => step.lines.E === currentWords(ui));
       assert.equal(ui.find(el => el.className === 'readout').hidden, index < firstReadout);
       assert.doesNotThrow(() => ui.advance(100)); seen.add(currentWords(ui));

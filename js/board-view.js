@@ -305,6 +305,8 @@
       }
       const progress = new Map();
       for (const part of parts) {
+        // ボタンの列が指示を受け持つときは、盤の下の輪を出さない。
+        if (drawingState.controlsVisible && part.token === 'point:controls') continue;
         const p = reduced ? 1 : typeof part.progress === 'number' && !Number.isNaN(part.progress) ? Math.max(0, Math.min(1, part.progress)) : 0;
         for (const item of part.items || []) if (item.ref) {
           const key = refKey(item.ref), previous = progress.get(key);

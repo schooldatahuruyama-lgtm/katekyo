@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>見本: 説明の途中の切り替えボタン</title>
+<style>
+  :root { --bg:#eef2ff; --card:#fff; --board:#faf7ee; --ink:#1c2330; --sub:#5b6577; --line:#d9deea; --main:#2563eb; --soft:#dbe4fb; --mark:#ffd76a; --ring:#f59e0b; --sun:#b45309; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif; line-height:1.6; }
+  .page { max-width:1180px; margin:0 auto; padding:20px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 6px; }
+  .lead { margin:0 0 14px; color:var(--sub); font-size:15px; }
+  .switch { display:flex; gap:8px; flex-wrap:wrap; align-items:center; background:var(--card); border-radius:14px; padding:10px 12px; margin-bottom:18px; }
+  .switch span { font-size:14px; color:var(--sub); }
+  .switch button { font:inherit; font-size:15px; border:2px solid var(--line); background:#fff; border-radius:999px; padding:6px 14px; cursor:pointer; }
+  .switch button[aria-pressed="true"] { border-color:var(--main); background:var(--soft); font-weight:700; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:18px; align-items:start; }
+  .col h2 { font-size:17px; margin:0 0 4px; }
+  .col .what { font-size:14px; color:var(--sub); margin:0 0 10px; min-height:4.8em; }
+  .tag { display:inline-block; font-size:12px; font-weight:700; border-radius:999px; padding:1px 10px; margin-left:6px; vertical-align:middle; }
+  .tag.now { background:#e5e7eb; color:#374151; } .tag.rec { background:#dcfce7; color:#166534; }
+  .phone { background:var(--card); border-radius:18px; padding:10px; box-shadow:0 2px 10px rgba(30,50,110,.08); }
+  .board { background:var(--board); border-radius:12px 12px 0 0; padding:10px 10px 6px; }
+  .goal { display:inline; font-weight:700; font-size:15px; background:linear-gradient(transparent 55%,var(--mark) 55%); }
+  .say { background:#fff; border-radius:12px; padding:8px 10px; margin:8px 0 4px; font-weight:700; font-size:15px; display:flex; gap:8px; align-items:center; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+  .face { flex:none; width:34px; height:34px; border-radius:8px; background:#bcd3ff; display:grid; place-items:center; font-size:18px; }
+  svg { display:block; width:100%; height:auto; }
+  .cap { border-top:1px dashed var(--line); padding:8px 10px; font-weight:700; font-size:14px; background:var(--board); position:relative; }
+  .bar { padding:10px 6px 4px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .btn { font:inherit; font-size:14px; font-weight:700; border:0; border-radius:10px; padding:8px 12px; background:var(--soft); color:var(--ink); }
+  .btn.main { background:var(--main); color:#fff; }
+  .dots { display:flex; gap:4px; flex:1 1 100%; } .dots i { height:5px; flex:1; border-radius:3px; background:#d5dcf0; } .dots i.d { background:var(--main); } .dots i.n { background:#8fa8ee; }
+  /* 切り替えのボタンの列 */
+  .controls { padding:8px 8px 10px; background:var(--board); border-top:1px dashed var(--line); position:relative; }
+  .controls .label { font-size:13px; color:var(--sub); margin:0 0 6px; }
+  .seg { display:flex; flex-wrap:wrap; gap:6px; }
+  .seg b { font-size:14px; font-weight:700; border:2px solid var(--line); border-radius:999px; padding:5px 12px; background:#fff; }
+  .seg b.on { border-color:var(--main); background:var(--soft); }
+  .controls.look .seg b { color:#6b7280; background:#f3f4f6; border-style:dashed; }
+  .controls.look .seg b.on { color:#1e3a8a; background:#e7edfb; border-color:#93a9e6; }
+  .lock { font-size:13px; color:var(--sub); margin:6px 0 0; }
+  .ring { position:absolute; inset:2px; border:3px solid var(--ring); border-radius:12px; pointer-events:none; box-shadow:0 0 0 4px rgba(245,158,11,.22); animation:pulse 1.4s ease-in-out infinite; }
+  .stub { position:absolute; left:50%; bottom:-10px; width:54px; height:20px; margin-left:-27px; border:3px solid var(--ring); border-radius:999px; box-shadow:0 0 0 4px rgba(245,158,11,.22); animation:pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 9px rgba(245,158,11,.10); } }
+  @media (prefers-reduced-motion:reduce) { .ring,.stub { animation:none; } }
+  [hidden] { display:none !important; }
+  .notes { background:var(--card); border-radius:14px; padding:14px 18px; margin-top:20px; font-size:15px; }
+  .notes h2 { font-size:17px; margin:0 0 6px; } .notes ul { margin:0; padding-left:1.2em; } .notes li { margin:4px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; margin-top:8px; } th,td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; } th { background:#f5f7fd; }
+  .wrapx { overflow-x:auto; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>見本: 説明の途中の「切り替えボタン」の見せ方</h1>
+  <p class="lead">先生が「夏至は南中高度が高く…」と話すとき、今は切り替えのボタン（春分・夏至・秋分・冬至）が見えません。3 つの案をならべました。上のボタンで、説明の場面を切り替えて見くらべてください。</p>
+
+  <div class="switch" role="group" aria-label="説明の場面">
+    <span>説明の場面:</span>
+    <button type="button" data-scene="plain" aria-pressed="false">ふつうの手（絵を描いている）</button>
+    <button type="button" data-scene="point" aria-pressed="true">ボタンの話をする手</button>
+    <button type="button" data-scene="free" aria-pressed="false">説明がおわったあと</button>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="notes">
+    <h2>3 つの案のちがい</h2>
+    <div class="wrapx"><table>
+      <tr><th></th><th>今のまま</th><th>案 A　話すときだけ出す</th><th>案 B　ずっと出しておく</th></tr>
+      <tr><th>ふつうの手</th><td>ボタンなし</td><td>ボタンなし</td><td>うすい色で出ている（押せない）</td></tr>
+      <tr><th>ボタンの話をする手</th><td>ボタンなし。盤の下のふちに輪だけ</td><td>うすい色で出て、まわりが光る</td><td>まわりが光る</td></tr>
+      <tr><th>画面の動き</th><td>動かない</td><td>ボタンが出るとき、下の再生ボタンが 1 段下がる</td><td>動かない</td></tr>
+      <tr><th>説明がおわったあと</th><td colspan="3">どれも同じ。ふつうの色になって押せる</td></tr>
+    </table></div>
+    <h2 style="margin-top:14px">おすすめと、決めてほしいこと</h2>
+    <ul>
+      <li><b>おすすめは案 B</b>です。再生ボタンの位置が動かないので押しまちがえにくく、「あとでここを押すんだな」と先に分かります。</li>
+      <li>説明のあいだは、どの案でも<b>押せません</b>（点線のわく・うすい色・「説明がおわると押せるよ」の一言で見せます）。押すと説明の絵と食いちがうためです。</li>
+      <li>切り替えのボタンがない盤（月の満ち欠け など）は、今と変わりません。</li>
+      <li>色・大きさ・言葉は、この見本のとおりに作ります。変えたい所があれば教えてください。</li>
+    </ul>
+  </div>
+</div>
+
+<template id="phone">
+  <div class="phone">
+    <div class="board">
+      <span class="goal">季節ごとの太陽の通り道をくらべよう</span>
+      <div class="say"><span class="face" aria-hidden="true">🧊</span><span class="words"></span></div>
+      <svg viewBox="0 0 320 190" role="img" aria-label="透明半球と太陽の通り道の図">
+        <path d="M30 150 A130 118 0 0 1 290 150" fill="none" stroke="#1c2330" stroke-width="1.6"/>
+        <ellipse cx="160" cy="150" rx="130" ry="32" fill="none" stroke="#6b7690" stroke-width="1.6"/>
+        <path class="thin" d="M118 62 L196 178 M222 44 L262 150" stroke="#8a93a8" stroke-width="1.4" fill="none"/>
+        <path d="M172 126 L92 58 L206 181" fill="none" stroke="#b45309" stroke-width="4" stroke-linejoin="round"/>
+        <circle cx="92" cy="58" r="11" fill="#b45309"/>
+        <circle cx="160" cy="150" r="3" fill="#1c2330"/>
+        <g font-size="13" fill="#1c2330"><text x="56" y="44">太陽</text><text x="8" y="156">南</text><text x="296" y="156">北</text><text x="214" y="188">東</text><text x="180" y="122">西</text><text x="228" y="38">夏至</text><text x="124" y="56">冬至</text></g>
+      </svg>
+    </div>
+    <div class="cap"><span>春分・12 時　南中高度 55°</span><span class="stub" hidden></span></div>
+    <div class="controls" hidden>
+      <p class="label">季節</p>
+      <div class="seg"><b class="on">✓ 春分</b><b>夏至</b><b>秋分</b><b>冬至</b></div>
+      <p class="lock">説明がおわると押せるよ</p>
+      <span class="ring" hidden></span>
+    </div>
+    <div class="bar player">
+      <span class="btn">◀ もどる</span><span class="btn main">⏸ 止める</span><span class="btn">次へ ▶</span>
+      <span class="dots"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="n"></i><i></i><i></i></span>
+      <span class="btn">とばして自分で動かす</span>
+    </div>
+    <div class="bar after" hidden><span class="btn">はじめの配置にもどす</span><span class="btn">▶ もう一度、説明を見る</span></div>
+  </div>
+</template>
+
+<script>
+  const plans = [
+    { id: 'now', title: '今のまま', tag: ['今', 'now'], what: '説明のあいだ、切り替えのボタンは出ません。ボタンの話をする手では、盤の下のふちに輪が出るだけです。' },
+    { id: 'a', title: '案 A　話すときだけ出す', tag: null, what: 'ボタンの話をする手のときだけ、ボタンの列がうすい色で出て、まわりが光ります。話がおわると、また消えます。' },
+    { id: 'b', title: '案 B　ずっと出しておく', tag: ['おすすめ', 'rec'], what: '説明のあいだずっと、ボタンの列をうすい色で出しておきます。ボタンの話をする手で、まわりが光ります。' },
+  ];
+  const words = { plain: '太い線が、春分の日の太陽の通り道だ。', point: '夏至は南中高度が高く、昼が長い。冬至は南中高度が低く、昼が短い。', free: '太陽と季節を動かして、通り道と南中高度をたしかめてみよう。' };
+  const grid = document.getElementById('grid'), tpl = document.getElementById('phone');
+  plans.forEach(p => {
+    const col = document.createElement('section'); col.className = 'col'; col.dataset.plan = p.id;
+    const h = document.createElement('h2'); h.textContent = p.title;
+    if (p.tag) { const t = document.createElement('span'); t.className = 'tag ' + p.tag[1]; t.textContent = p.tag[0]; h.append(t); }
+    const w = document.createElement('p'); w.className = 'what'; w.textContent = p.what;
+    col.append(h, w, tpl.content.cloneNode(true)); grid.append(col);
+  });
+  function show(scene) {
+    document.querySelectorAll('.switch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scene === scene)));
+    document.querySelectorAll('.col').forEach(col => {
+      const plan = col.dataset.plan, q = s => col.querySelector(s), free = scene === 'free', point = scene === 'point';
+      q('.words').textContent = words[scene];
+      const controlsShown = free || (plan === 'a' && point) || plan === 'b';
+      q('.controls').hidden = !controlsShown;
+      q('.controls').classList.toggle('look', !free);
+      q('.lock').hidden = free;
+      q('.ring').hidden = !(point && plan !== 'now');
+      q('.stub').hidden = !(point && plan === 'now');
+      q('.player').hidden = free; q('.after').hidden = !free;
+      q('.thin').style.display = scene === 'plain' ? 'none' : '';
+    });
+  }
+  document.querySelectorAll('.switch button').forEach(b => b.addEventListener('click', () => show(b.dataset.scene)));
+  show('point');
+</script>
+</body>
+</html>
