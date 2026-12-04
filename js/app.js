@@ -213,6 +213,7 @@
       let soundVersion = 0, soundWaiting = false;
       let readoutKey = null, invalidScene = mode === 'invalid';
       let historyTeacher = null;
+      let controlResult = null, controlHint = null, controlLive = null, controlRing = null, controlPointStep = null, hintTimer = null;
       const reduced = !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       const now = () => win.performance.now();
       const player = voice.createPlayer({
@@ -240,6 +241,8 @@
       const readout = element('div', 'readout', undefined, cap);
       const instruction = element('span', '', instructions[board.id], cap);
       const notes = element('div', 'notes', undefined, cap); notes.setAttribute('role', 'status');
+      const controls = element('div', 'controls', undefined, paper);
+      controls.hidden = true; controls.setAttribute('role', 'group');
       const message = element('div', 'voice-message', '', paper); message.setAttribute('role', 'status'); message.hidden = true;
       const transport = element('div', 'explain-controls', undefined, paper);
       const back = button('btn', '◀ もどる', transport, () => enterStep(explain.backTarget(stepIndex)));
@@ -268,8 +271,6 @@
         const text = element('span', '', prompt.text, row);
         promptNodes.set(prompt.id, { row, check, text });
       });
-      const controls = element('div', 'controls', undefined, after);
-      controls.hidden = true;
       element('div', 'ask', '先生への質問は準備中です（今は使えません）', after);
       button('reset', 'はじめの配置にもどす', after, () => {
         const initial = boards.get(board.id).scene;
@@ -340,7 +341,8 @@
         if (!disposed && mode === 'explain' && !paused && frameId === null) frameId = win.requestAnimationFrame(tick);
       }
       function updateDrawing(hidePen = false) {
-        const state = { ...explain.stateAt(timeline, stepIndex, elapsed), paused, hidePen };
+        updateControlPoint();
+        const state = { ...explain.stateAt(timeline, stepIndex, elapsed), paused, hidePen, controlsVisible: !controls.hidden };
         view.setState(state);
         return state;
       }
@@ -384,6 +386,7 @@
         transport.hidden = mode !== 'explain'; history.hidden = mode !== 'explain';
         after.hidden = mode !== 'explore' && mode !== 'invalid'; replay.hidden = mode !== 'explore';
         instruction.hidden = mode !== 'explore'; notes.hidden = mode !== 'explore';
+        updateControls(); updateControlPoint();
         updateReadoutVisibility();
         updateButtons();
       }
@@ -524,6 +527,7 @@
       doc.addEventListener('visibilitychange', visibility);
       closeExplanation = () => {
         if (disposed) return;
+        clearControlHint();
         disposed = true; stopFrame(); stopVoice(); prepareVersion++; player.release();
         doc.removeEventListener('visibilitychange', visibility);
       };
@@ -543,6 +547,8 @@
         if (errors.length) {
           readout.replaceChildren(); readoutKey = null; notes.replaceChildren();
           controls.hidden = true; controls.replaceChildren(); controlNodes.clear();
+          controls.className = 'controls'; controlResult = null;
+          clearControlHint(); controlHint = null; controlLive = null; controlRing = null; controlPointStep = null;
         }
         return errors;
       }
@@ -565,15 +571,50 @@
         if (notes.textContent !== visibleNotes.join('')) {
           notes.replaceChildren(); visibleNotes.forEach(note => element('p', '', note, notes));
         }
-        if (mode !== 'explore' && mode !== 'invalid') { controls.hidden = true; return; }
+        controlResult = result; updateControls();
+        if (mode !== 'explore' && mode !== 'invalid') return;
         board.prompts.forEach(prompt => {
           if (completed.has(prompt.id) || !boards.checkPrompt(prompt, result.measures, board.scene)) return;
           completed.add(prompt.id);
           const item = promptNodes.get(prompt.id);
           item.row.classList.add('done'); item.check.textContent = '✓'; setText(item.text, prompt.text + ' できた！');
         });
-        const currentControls = board.controls;
+      }
+      function clearControlHint() {
+        if (hintTimer !== null) win.clearTimeout(hintTimer);
+        hintTimer = null;
+        if (controlHint) controlHint.className = 'controls-hint';
+        if (controlLive) controlLive.textContent = '';
+      }
+      function remindControls() {
+        if (!controlHint || hintTimer !== null) return;
+        controlHint.className = 'controls-hint attention';
+        controlLive.textContent = '説明がおわると押せるよ';
+        hintTimer = win.setTimeout(clearControlHint, 1000);
+      }
+      function updateControlPoint() {
+        const pointStep = mode === 'explain' && !controls.hidden && steps[stepIndex].draw.includes('point:controls') ? stepIndex : null;
+        if (pointStep === controlPointStep) return;
+        if (controlRing) { controlRing.remove(); controlRing = null; }
+        controlPointStep = pointStep;
+        if (pointStep !== null) {
+          // 同じ指示が続いても、手ごとに光り始める。
+          controlRing = element('span', 'controls-ring', undefined, controls);
+          controlRing.setAttribute('aria-hidden', 'true');
+        }
+      }
+      function updateControls() {
+        if (invalidScene || !controlResult) return;
+        const rawControls = board.controls;
+        const currentControls = (Array.isArray(rawControls) ? rawControls : []).filter(control =>
+          control && Array.isArray(control.choices)).map(control => ({ ...control,
+          choices: control.choices.filter(choice => choice && typeof choice === 'object'),
+        })).filter(control => control.choices.length);
+        const locked = mode === 'explain';
         controls.hidden = !currentControls.length;
+        if (mode === 'start') controls.hidden = true;
+        controls.className = 'controls' + (locked ? ' look' : '');
+        controls.setAttribute('aria-label', locked ? '切り替え（説明がおわると押せます）' : '切り替え');
         if (!controlNodes.size) currentControls.forEach(control => {
           const group = element('div', 'seg', undefined, controls);
           group.setAttribute('role', 'group');
@@ -588,11 +629,25 @@
             reason.id = board.id + '-' + control.key + '-reason';
             controlNodes.set(control.key + ':reason', reason);
           }
-          control.choices.forEach(choice => {
-            const el = button('', choice.label, group, () => view.setScene(scene.setOption(board.scene, control.key, choice.value)));
-            controlNodes.set(control.key + ':' + choice.value, el);
+          control.choices.forEach((choice, index) => {
+            const el = button('', choice.label, group, () => {
+              if (mode === 'explain') { remindControls(); return; }
+              view.setScene(scene.setOption(board.scene, control.key, choice.value));
+            });
+            el.addEventListener('keydown', event => {
+              if (mode !== 'explain' || !['Enter', ' '].includes(event.key)) return;
+              event.preventDefault(); remindControls();
+            });
+            controlNodes.set(control.key + ':choice:' + index, el);
           });
         });
+        if (currentControls.length && !controlHint) {
+          controlHint = element('p', 'controls-hint', '説明がおわると押せるよ', controls);
+          controlLive = element('span', 'controls-live', '', controls);
+          controlLive.setAttribute('aria-live', 'polite');
+        }
+        if (controlHint) controlHint.hidden = !locked || controls.hidden;
+        if (!locked) clearControlHint();
         currentControls.forEach(control => {
           const name = controlNodes.get(control.key + ':label');
           if (name && name.textContent !== control.label) {
@@ -600,13 +655,15 @@
           }
           const reason = controlNodes.get(control.key + ':reason');
           if (reason) { reason.textContent = control.reason; reason.hidden = !control.reason; }
-          control.choices.forEach(choice => {
-          const el = controlNodes.get(control.key + ':' + choice.value);
-          const selectedValue = board.id === 'bio-reflex' && control.key === 'spot' ? result.measures.spot : board.scene.options[control.key];
+          control.choices.forEach((choice, index) => {
+          const el = controlNodes.get(control.key + ':choice:' + index);
+          const selectedValue = board.id === 'bio-reflex' && control.key === 'spot' ? controlResult.measures.spot : board.scene.options?.[control.key];
           const selected = selectedValue === choice.value;
           setText(el, (control.label && selected ? '✓ ' : '') + choice.label);
           el.setAttribute('aria-pressed', String(selected));
-          el.disabled = control.enabled === false || choice.enabled === false;
+          el.disabled = !locked && (control.enabled === false || choice.enabled === false);
+          if (locked) el.setAttribute('aria-disabled', 'true');
+          else el.removeAttribute('aria-disabled');
           if (reason && control.reason) el.setAttribute('aria-describedby', reason.id);
           else el.removeAttribute('aria-describedby');
         }); });
