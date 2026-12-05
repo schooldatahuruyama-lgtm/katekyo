@@ -19,6 +19,20 @@ function timeline(draws, options = {}, id = 'reflect') {
   return explain.buildTimeline(draws.map(draw => ({ draw })), s, result, handles, options);
 }
 
+test('point:controls は最初・連続・最後・1手だけでも今の手だけに残り、戻ると再開する', () => {
+  for (const draws of [[['point:controls']], [['point:controls'], ['point:controls'], ['controls'], ['point:controls']]]) {
+    const tl = timeline(draws, {}, 'refract');
+    for (const index of [...draws.keys(), ...[...draws.keys()].reverse()]) {
+      for (const time of [0, 100, Infinity]) {
+        const state = explain.stateAt(tl, index, time);
+        const points = state.parts.filter(part => part.token === 'point:controls');
+        assert.equal(points.length, draws[index].includes('point:controls') ? 1 : 0);
+        if (points.length) assert.equal(points[0].progress, time === 0 ? 0 : time === Infinity ? 1 : 100 / tl.steps[index].parts[0].duration);
+      }
+    }
+  }
+});
+
 test('生命の複合ラベルと指示先は、表の全ます・生殖細胞・両親を参照する', () => {
   for (const [id, key, count] of [['life-heredity', 'gametes', 4], ['life-heredity', 'cells', 8], ['life-generations', 'parents', 2]]) {
     const s = boards.get(id).scene;

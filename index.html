@@ -7,6 +7,24 @@
   <title>ひかりボード</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/app.css">
+  <style>
+    .board > .controls { position: relative; padding: 8px 8px 10px; border-top: 1px dashed var(--line); }
+    .controls.look .seg button { border: 2px dashed #d9deea; border-radius: 999px; padding: 5px 12px;
+      background: #f3f4f6; color: #69707e; font-size: 14px; font-weight: 700; cursor: default; }
+    .controls.look .seg button[aria-pressed="true"] { background: #e7edfb; color: #1e3a8a; border-color: #93a9e6; }
+    .controls.look .seg button:hover { filter: none; }
+    .controls.look .seg-name { color: #5b6577; font-size: 14px; font-weight: 400; }
+    .controls-hint { margin: 6px 0 0; color: #5b6577; font-size: 14px; }
+    .controls-hint.attention { font-weight: 700; }
+    .controls-live { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .controls-ring { position: absolute; inset: 2px; border: 3px solid #f59e0b; border-radius: 12px;
+      pointer-events: none; box-shadow: 0 0 0 4px rgba(245,158,11,.22); animation: controls-pulse 1.4s ease-in-out infinite; }
+    @keyframes controls-pulse { 50% { box-shadow: 0 0 0 9px rgba(245,158,11,.10); } }
+    @media (prefers-reduced-motion: reduce) {
+      .controls-ring { animation: none; box-shadow: none; }
+      .controls-hint.attention { font-weight: 400; color: #1e3a8a; }
+    }
+  </style>
   <script defer src="js/config.js"></script>
   <script defer src="js/geometry.js"></script>
   <script defer src="js/optics.js"></script>
