@@ -18,6 +18,8 @@ button:hover { filter: brightness(.97); }
 [hidden] { display: none !important; }
 #app { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
 .frame { border-radius: 20px; overflow: hidden; box-shadow: 0 2px 10px var(--shadow); }
+/* うめこみでは、親のページの余白と二重にならないよう外側の余白をなくす。 */
+#app:has(> .frame.embed) { padding: 0; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px;
   background: var(--card); border-bottom: 1px solid var(--line); }
 .brand, .board-title { font-size: 20px; font-weight: 700; margin: 0; }
